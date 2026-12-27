@@ -141,7 +141,7 @@ assets/                 # optional, not in the starter
 - A block's folder name is lowercase letters, digits, `-` and `_`, up to 50 characters, and needs both files.
 - Up to 20 blocks. `template.liquid` up to 64 KB, `app.js` and `app.css` up to 512 KB each once minified, as UTF-8 text. Images go in as links.
 - `easyorders app push` minifies `app.js` and `app.css` before the size check and sends the minified text (`--no-minify` sends them as written). A file can be up to 4 MB before minifying.
-- The push also checks each block's `template.liquid` and settings, and stops naming the file and line when one would fail in the store.
+- The push also checks each block's `template.liquid` and settings, and stops on a problem, naming the file, with the template's line or the setting.
 - A block's `label` is up to 100 characters on one line, its `section_schema` up to 32 KB, and `config.json` up to 64 KB. Everything together is up to 4 MB as sent.
 - Links (symlinks) are refused in `blocks/` and `assets/`: copy the files into the project.
 - Blocks and files need the `write_storefront` scope (the starter has it); files need the app's listing slug, set in the developer dashboard.
