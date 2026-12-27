@@ -1,0 +1,30 @@
+{
+  "icon": "https://files.easy-orders.net/1778106683214369311.png",
+  "label": "Hello banner",
+  "section_schema": [
+    {
+      "name": "title",
+      "type": "string",
+      "default": "Hello from my app",
+      "description": "Title"
+    },
+    {
+      "name": "text",
+      "type": "string",
+      "default": "This block comes from an EasyOrders app.",
+      "description": "Text under the title"
+    },
+    {
+      "name": "bg_color",
+      "type": "color",
+      "default": "#F4EEE6",
+      "description": "Background"
+    },
+    {
+      "name": "text_color",
+      "type": "color",
+      "default": "#1A1814",
+      "description": "Text color"
+    }
+  ]
+}

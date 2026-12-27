@@ -1,0 +1,11 @@
+node_modules
+dist
+.data
+.env
+.git
+**/*.test.ts
+src/test-helpers.ts
+deploy
+blocks
+Dockerfile
+README.md

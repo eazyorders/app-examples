@@ -1,0 +1,24 @@
+{
+  "app_id": "01a2b833-db50-7722-a70a-19abb47900f6",
+  "type": "storefront",
+  "scopes": ["read_store", "write_storefront", "write_products"],
+  "urls": {
+    "app_url": "https://landing-builder.easyorders.dev",
+    "api_url": "https://landing-builder.easyorders.dev",
+    "redirect_urls": ["https://landing-builder.easyorders.dev/auth/callback"],
+    "embedded_settings_url": "https://landing-builder.easyorders.dev/settings"
+  },
+  "webhooks": {
+    "url": "https://landing-builder.easyorders.dev/webhooks",
+    "topics": ["app/uninstalled"]
+  },
+  "dev_store": "",
+  "dev": {
+    "port": 3000,
+    "callback_path": "/auth/callback",
+    "webhook_path": "/webhooks",
+    "install_path": "/install",
+    "embedded_path": "/settings",
+    "command": "npm run dev"
+  }
+}

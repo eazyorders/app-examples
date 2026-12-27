@@ -1,0 +1,21 @@
+/* The landing builder's layout (src/settings-page.ts serves the page). The
+   UI kit's components draw everything else. */
+
+/* The sections, and beside them a column with the size and the preview. On
+   a narrow page the column goes under the sections. */
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.main {
+  flex: 2 1 480px;
+  min-inline-size: 0;
+}
+
+.side {
+  flex: 1 1 300px;
+  min-inline-size: 0;
+}

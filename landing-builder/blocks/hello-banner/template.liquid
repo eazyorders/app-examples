@@ -1,0 +1,14 @@
+<section
+  class="eo-home-section hello-banner"
+  style="
+    background: {{ section_data.bg_color | default: '#F4EEE6' }};
+    color: {{ section_data.text_color | default: '#1A1814' }};
+  "
+>
+  {% if section_data.title != blank %}
+    <h2 class="hello-banner__title">{{ section_data.title }}</h2>
+  {% endif %}
+  {% if section_data.text != blank %}
+    <p class="hello-banner__text">{{ section_data.text }}</p>
+  {% endif %}
+</section>
