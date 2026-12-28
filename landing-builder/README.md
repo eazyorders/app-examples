@@ -1,20 +1,23 @@
 # Product landing builder
 
 An example EasyOrders app: an embedded app that lets the merchant pick a
-product, build its landing from sections (title, description, image, buy
-button, questions, reviews), see a preview and the size left, and save it to
-the product with the Admin API. Next to Save, the merchant picks where the
-store shows the landing: under the product page, or as the product page
-(the product's page settings `show_landing_in_same_page` and
-`is_single_page`). Sections made in the dashboard that the builder cannot
-edit without losing something stay as they are.
+product, build its landing from the app's own sections (hero, features,
+image and text, testimonials, questions, call to action), change each
+section's settings, see the size left, and save it to the product with the
+Admin API. Each section is a Liquid section (`custom-landing-section`): a
+template from `sections/`, the merchant's values, and the settings the
+merchant can also change in the dashboard's landing builder. Next to Save,
+the merchant picks where the store shows the landing: under the product
+page, or as the product page (the product's page settings
+`show_landing_in_same_page` and `is_single_page`). Sections the app did not
+make stay as they are.
 
 The guide that builds it, step by step:
 https://developers-docs.easyorders.ai/guides/product-landing-builder
 
 It is the starter of `easyorders app create` with the guide applied, and
-nothing else: the code under `src/` and `public/` is the code the guide
-shows.
+nothing else: the code under `src/`, `public/` and `sections/` is the code
+the guide shows.
 
 ## Run it
 
@@ -65,16 +68,20 @@ npm run build      # dist/, started with npm start
 
 | File | What it does |
 |---|---|
-| `src/landing.ts` | Added. The check of what the page sends (the landing, and where it shows), and the size as the API counts it. |
+| `sections/*.liquid` | Added. The sections' templates: hero, features, image and text, testimonials, questions, call to action. |
+| `src/sections.ts` | Added. The catalog: each section's name, template, settings (`section_schema`) and a new section's values (`section_data`). |
+| `src/landing.ts` | Added. The check of what the page sends (the sections, their values, and where the landing shows), the sections built from the catalog, and the size as the API counts it. |
 | `src/landing-api.ts` | Added. The JSON routes the page calls (search products, read and save a landing and where it shows), and the Admin API's refusals as the page shows them. |
-| `src/settings-page.ts` | Changed. The starter's embedded page, now the builder; it mounts the routes of `landing-api.ts`. |
-| `public/builder.js` | Added. The builder: the product picker, the rows, the preview, the size, where the landing shows, and the save. Served at `/static/builder.js`. |
+| `src/settings-page.ts` | Changed. The starter's embedded page, now the builder, with the catalog in a data block; it mounts the routes of `landing-api.ts`. |
+| `public/builder.js` | Added. The builder: the product picker, the rows and their settings' forms, the preview, the size, where the landing shows, and the save. Served at `/static/builder.js`. |
 | `public/builder.css` | Added. The page's layout: the sections, and a side column with the size and the preview. Served at `/static/builder.css`. |
-| `src/landing.test.ts` | Added. Tests of the check. |
-| `src/landing-api.test.ts` | Added. Tests of the save's place: set only when the page sends one, with both page settings. |
-| `src/builder.test.ts` | Added. Tests of the page's rows, image links, loads, and where the landing shows. |
+| `src/landing.test.ts` | Added. Tests of the check, and of the templates: each parses and prints escaped. |
+| `src/landing-api.test.ts` | Added. Tests of the save: a section built from the catalog, and the place set only when the page sends one, with both page settings. |
+| `src/builder.test.ts` | Added. Tests of the page's rows, the dashboard's values read back, image links, loads, the checks before a save, and where the landing shows. |
 | `src/settings-page.test.ts` | Changed. Checks the builder's script and the products link. |
 | `eo.app.json` | Changed. `write_products` added to `scopes`, and the deployed app's id and addresses. |
+| `package.json` | Changed. `liquidjs`, to check that each template parses before a save, as the storefront parses it. |
+| `Dockerfile` | Changed. Copies `sections/` into the image. |
 
 `/api/settings`, `src/settings.ts` and `public/settings.js` are the
 starter's, left in place and unused by the page.

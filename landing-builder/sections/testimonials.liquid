@@ -1,0 +1,42 @@
+{% comment %}landing-builder:testimonials{% endcomment %}
+<style>
+.lb-reviews{--lb-accent:rgb(var(--color-primary,26,24,20));padding:clamp(40px,6vw,80px) 16px;background:var(--lb-bg);color:var(--lb-text)}
+.lb-reviews__in{max-inline-size:1120px;margin:0 auto}
+.lb-reviews__head{max-inline-size:640px;margin:0 auto clamp(24px,4vw,48px);text-align:center}
+.lb-reviews__title{margin:0;font-size:clamp(1.5rem,3.5vw,2.25rem);font-weight:800;line-height:1.3}
+.lb-reviews__sub{margin:12px 0 0;font-size:1.0625rem;line-height:1.8;opacity:.75}
+.lb-reviews__grid{display:grid;gap:16px;margin:0;padding:0;list-style:none}
+.lb-reviews__card{display:flex;flex-direction:column;gap:16px;padding:24px;border-radius:20px;background:#FFF;box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px -16px rgba(0,0,0,.18)}
+.lb-reviews__stars{color:#F59E0B;font-size:1.125rem;letter-spacing:2px}
+.lb-reviews__stars span{color:#E5E7EB}
+.lb-reviews__text{flex:1;margin:0;font-size:1.0625rem;line-height:1.85}
+.lb-reviews__who{display:flex;gap:12px;align-items:center}
+.lb-reviews__avatar{display:grid;flex:none;place-items:center;inline-size:44px;block-size:44px;border-radius:50%;background:var(--lb-accent);color:var(--lb-on);font-weight:800}
+.lb-reviews__name{margin:0;font-weight:700}
+.lb-reviews__city{margin:2px 0 0;font-size:.875rem;opacity:.6}
+@media(min-width:768px){.lb-reviews__grid{grid-template-columns:repeat(3,1fr)}}
+</style>
+<section class="lb-reviews" style="--lb-bg:{{ section_data.bg_color | default: "#FFF8F1" }};--lb-text:{{ section_data.text_color | default: "#1A1814" }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color }};--lb-on:#FFF;{% else %}--lb-on:rgb(var(--color-a11y,255,255,255));{% endif %}">
+  <div class="lb-reviews__in">
+    <div class="lb-reviews__head">
+      <h2 class="lb-reviews__title">{{ section_data.title }}</h2>
+      {% if section_data.subtitle != blank %}<p class="lb-reviews__sub">{{ section_data.subtitle }}</p>{% endif %}
+    </div>
+    <ul class="lb-reviews__grid">
+      {% for review in section_data.reviews %}
+        {% assign stars = review.rating | default: "5" | plus: 0 %}
+        <li class="lb-reviews__card">
+          <div class="lb-reviews__stars" aria-label="{{ stars }}/5">{% for i in (1..5) %}{% if i <= stars %}★{% else %}<span>★</span>{% endif %}{% endfor %}</div>
+          <p class="lb-reviews__text">{{ review.text }}</p>
+          <div class="lb-reviews__who">
+            <span class="lb-reviews__avatar" aria-hidden="true">{{ review.name | slice: 0 }}</span>
+            <div>
+              <p class="lb-reviews__name">{{ review.name }}</p>
+              {% if review.city != blank %}<p class="lb-reviews__city">{{ review.city }}</p>{% endif %}
+            </div>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>

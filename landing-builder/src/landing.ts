@@ -1,27 +1,35 @@
+import { Liquid } from "liquidjs";
+import { SECTIONS, type Setting } from "./sections.js";
+
 // A product's landing (features), as this app saves it. The page sends:
 // - read_ids: the IDs of the sections it read, in order. Every write gives
 //   each section a new ID, so they tell whether the landing changed since.
 // - features: the landing to save, in order. Each section is either
 //   {"keep": "<ID>"}, a section the product has, kept as it is, or a
-//   section the builder makes, of plain text only (builderSection).
+//   section the builder makes: {"section": "<key>", "section_data": {...}},
+//   its key in the catalog (sections.ts) and the merchant's values
+//   (builderSection).
 // - shows: where the store shows the landing, "under" or "single", only
 //   when the merchant picked another place (showsOf). Left out, the
 //   product's page settings stay.
-// So the app never writes HTML or CSS of its own, and keeps what it does
-// not build. It checks that the landing is the one the page read right
-// before saving; the API has no conditional write, so a save made in the
-// dashboard in that same instant can still be lost.
+// So the page never sends a template: the server takes it from the
+// catalog, and keeps what the app does not build. It checks that the
+// landing is the one the page read right before saving; the API has no
+// conditional write, so a save made in the dashboard in that same instant
+// can still be lost.
 
 // The API's limits. See /api-reference/products/overview#landing-size.
 export const MAX_LANDING_BYTES = 50 * 1024;
 export const MAX_PRODUCT_WITH_LANDING_BYTES = 100 * 1024;
 
-// This app's own limits on the merchant's text.
-export const MAX_HEADING_LENGTH = 200;
+// This app's own limits on the merchant's values.
 export const MAX_TEXT_LENGTH = 2000;
-export const MAX_BUTTON_TEXT_LENGTH = 60;
 export const MAX_ITEMS = 50;
 const MAX_URL_LENGTH = 2048;
+
+// The type of a Liquid section. See
+// /api-reference/products/overview#liquid-sections.
+export const LIQUID_SECTION = "custom-landing-section";
 
 export const LANDING_CHANGED =
   "The landing changed since you opened it. Click Reload to get it, then make your changes again.";
@@ -89,73 +97,77 @@ export function pageSettingsFor(place: Place): Section {
   return { is_single_page: place === "single", show_landing_in_same_page: place === "under" };
 }
 
-// A section the builder makes, rebuilt from its checked fields only, or
-// what is wrong with it.
+// The storefront's Liquid options: a template prints its values escaped,
+// and reads no other file.
+const liquid = new Liquid({ outputEscape: "escape", templates: {} });
+
+// A section the builder makes, built from the catalog with the merchant's
+// checked values, or what is wrong with it.
 function builderSection(s: Section): Section | string {
-  switch (s.type) {
-    case "simple": {
-      if (!onlyKeys(s, ["type", "title", "title_align", "description", "image"])) return "it has fields the builder does not make.";
-      const title = text(s.title, MAX_HEADING_LENGTH);
-      const description = text(s.description, MAX_TEXT_LENGTH);
-      if (title === undefined) return `the title must be text of at most ${MAX_HEADING_LENGTH} characters.`;
-      if (description === undefined) return `the text must be at most ${MAX_TEXT_LENGTH} characters.`;
-      if (s.title_align !== undefined && s.title_align !== "" && s.title_align !== "center") {
-        return 'the title can only be aligned to "center", or not at all.';
-      }
-      const section: Section = { type: "simple", title, description };
-      if (s.title_align === "center") section.title_align = "center";
-      if (s.image !== undefined) {
-        if (!isObject(s.image) || !onlyKeys(s.image, ["url", "is_full_width"])) return "the image has fields the builder does not make.";
-        if (!isImageLink(s.image.url)) return "the image needs an https link EasyOrders accepts.";
-        section.image = { url: s.image.url, is_full_width: s.image.is_full_width === true };
-      }
-      return section;
-    }
-    case "buy_button": {
-      if (!onlyKeys(s, ["type", "buy_button"]) || !isObject(s.buy_button) || !onlyKeys(s.buy_button, ["text", "bg_color"])) {
-        return "it has fields the builder does not make.";
-      }
-      const label = text(s.buy_button.text, MAX_BUTTON_TEXT_LENGTH);
-      if (label === undefined) return `the button text must be at most ${MAX_BUTTON_TEXT_LENGTH} characters.`;
-      const color = s.buy_button.bg_color;
-      if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return "the button color must look like #111111.";
-      return { type: "buy_button", buy_button: { text: label, bg_color: color } };
-    }
-    case "faq": {
-      if (!onlyKeys(s, ["type", "title", "faqs"])) return "it has fields the builder does not make.";
-      const title = text(s.title, MAX_HEADING_LENGTH);
-      if (title === undefined) return `the heading must be at most ${MAX_HEADING_LENGTH} characters.`;
-      const faqs = items(s.faqs, ["q", "a"]);
-      if (typeof faqs === "string") return faqs;
-      return { type: "faq", title, faqs };
-    }
-    case "social_reviews": {
-      if (!onlyKeys(s, ["type", "title", "social_reviews"])) return "it has fields the builder does not make.";
-      const title = text(s.title, MAX_HEADING_LENGTH);
-      if (title === undefined) return `the heading must be at most ${MAX_HEADING_LENGTH} characters.`;
-      const reviews = items(s.social_reviews, ["author_name", "review"]);
-      if (typeof reviews === "string") return reviews;
-      return { type: "social_reviews", title, social_reviews: reviews };
-    }
+  if (!onlyKeys(s, ["section", "section_data"])) return "it has fields the builder does not make.";
+  if (typeof s.section !== "string" || !Object.hasOwn(SECTIONS, s.section)) return "it is not a section the builder makes.";
+  const { template, section_schema } = SECTIONS[s.section];
+  const section_data = checkValues(s.section_data, section_schema);
+  if (typeof section_data === "string") return section_data;
+  // As the storefront does: a template that does not parse shows nothing.
+  try {
+    liquid.parse(template);
+  } catch {
+    return "its template does not parse.";
   }
-  return "its type is not one the builder makes.";
+  return { type: LIQUID_SECTION, data: { section_customization: { template, section_data, section_schema } } };
 }
 
-// A list of up to MAX_ITEMS objects of text fields, rebuilt.
-function items(list: unknown, keys: string[]): Section[] | string {
-  if (!Array.isArray(list) || list.length > MAX_ITEMS) return `send a list of at most ${MAX_ITEMS} items.`;
-  const out: Section[] = [];
-  for (const item of list) {
-    if (!isObject(item) || !onlyKeys(item, keys)) return "an item has fields the builder does not make.";
-    const copy: Section = {};
-    for (const key of keys) {
-      const value = text(item[key], MAX_TEXT_LENGTH);
-      if (value === undefined) return `each item's text must be at most ${MAX_TEXT_LENGTH} characters.`;
-      copy[key] = value;
-    }
-    out.push(copy);
+// The values of a section, or of a list's item, rebuilt from its settings
+// only, or what is wrong with them. A value left out is its default.
+function checkValues(values: unknown, settings: Setting[]): Record<string, unknown> | string {
+  if (!isObject(values) || !onlyKeys(values, settings.map((setting) => setting.name))) {
+    return "it has values its settings do not have.";
   }
-  return out;
+  const checked: Record<string, unknown> = {};
+  for (const setting of settings) {
+    const value = values[setting.name] ?? setting.default ?? (setting.type === "object_array" ? [] : "");
+    const result = checkSetting(setting, value);
+    if (typeof result === "string") return result;
+    checked[setting.name] = result.value;
+  }
+  return checked;
+}
+
+// A setting's value, checked as its type, or what is wrong with it.
+function checkSetting(setting: Setting, value: unknown): { value: unknown } | string {
+  const name = `"${setting.description}"`;
+  switch (setting.type) {
+    case "string": {
+      const checked = text(value, MAX_TEXT_LENGTH);
+      return checked === undefined ? `${name} must be text of at most ${MAX_TEXT_LENGTH} characters.` : { value: checked };
+    }
+    case "color":
+      return value === "" || isColor(value) ? { value } : `${name} must be a color such as #1A1814.`;
+    case "image":
+      return value === "" || isImageLink(value) ? { value } : `${name} needs an https link EasyOrders accepts.`;
+    case "select":
+      return setting.options?.some((option) => option.value === value) ? { value } : `${name} must be one of its options.`;
+    case "object_array": {
+      if (!Array.isArray(value) || value.length > MAX_ITEMS) return `${name} must be a list of at most ${MAX_ITEMS} items.`;
+      const items: unknown[] = [];
+      for (const item of value) {
+        const checked = checkValues(item, setting.fields ?? []);
+        if (typeof checked === "string") return `${name}: ${checked}`;
+        items.push(checked);
+      }
+      return { value: items };
+    }
+  }
+}
+
+// A color as the dashboard's color picker takes it: #RGB, #RRGGBB,
+// #RRGGBBAA, rgb() or rgba(). public/builder.js checks the same.
+export function isColor(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$|^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i.test(value)
+  );
 }
 
 // Text of at most max characters, with no NUL (the API refuses it).
