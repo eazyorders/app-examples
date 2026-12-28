@@ -1,24 +1,4 @@
 {% comment %}landing-builder:hero{% endcomment %}
-<style>
-.lb-hero{--lb-accent:rgb(var(--color-primary,26,24,20));--lb-on:rgb(var(--color-a11y,255,255,255));padding:clamp(20px,5vw,72px) 16px;background:var(--lb-bg);color:var(--lb-text)}
-.lb-hero__in{display:grid;gap:clamp(24px,4vw,56px);align-items:center;max-inline-size:1120px;margin:0 auto}
-.lb-hero__media{position:relative;margin:0}
-.lb-hero__media img{display:block;inline-size:100%;aspect-ratio:1;object-fit:cover;border-radius:24px;box-shadow:0 24px 48px -24px rgba(0,0,0,.35)}
-.lb-hero__off{position:absolute;inset-block-start:16px;inset-inline-start:16px;padding:6px 14px;border-radius:999px;background:#DC2626;color:#FFF;font-size:.875rem;font-weight:700}
-.lb-hero__badge{display:inline-block;margin:0 0 14px;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.06);font-size:.875rem;font-weight:700}
-.lb-hero__title{margin:0;font-size:clamp(1.75rem,4.5vw,3rem);font-weight:800;line-height:1.25}
-.lb-hero__sub{margin:14px 0 0;font-size:clamp(1rem,1.6vw,1.1875rem);line-height:1.8;opacity:.8}
-.lb-hero__price{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;margin:24px 0}
-.lb-hero__now{font-size:clamp(1.75rem,3.5vw,2.25rem);font-weight:800}
-.lb-hero__was{font-size:1.125rem;opacity:.5}
-.lb-hero__buy{display:flex;align-items:center;justify-content:center;inline-size:100%;min-block-size:56px;padding:0 40px;border:0;border-radius:999px;background:var(--lb-accent);color:var(--lb-on);font:inherit;font-size:1.125rem;font-weight:700;cursor:pointer;box-shadow:0 12px 24px -12px rgba(0,0,0,.45);transition:transform .15s}
-.lb-hero__buy:hover{transform:translateY(-2px)}
-.lb-hero__notes{display:flex;flex-wrap:wrap;gap:8px 20px;margin:18px 0 0;padding:0;list-style:none;font-size:.9375rem;opacity:.85}
-.lb-hero__notes li::before{content:"✓";margin-inline-end:6px;color:#16A34A;font-weight:800}
-.lb-hero--solo .lb-hero__in{grid-template-columns:1fr;max-inline-size:720px;text-align:center}
-.lb-hero--solo .lb-hero__price,.lb-hero--solo .lb-hero__notes{justify-content:center}
-@media(min-width:768px){.lb-hero__in{grid-template-columns:1fr 1fr}.lb-hero__buy{inline-size:auto}.lb-hero--solo .lb-hero__buy{margin:0 auto}}
-</style>
 {% assign image = section_data.image | default: product.thumb %}
 {% assign on_sale = false %}
 {% if product.sale_price > 0 and product.sale_price < product.price %}{% assign on_sale = true %}{% endif %}
@@ -45,7 +25,7 @@
   <div class="lb-hero__in">
     {% if image != blank %}
       <figure class="lb-hero__media">
-        <img src="{{ image }}" alt="{{ product.name }}">
+        <img src="{{ image }}" alt="{{ product.name }}" width="600" height="600">
         {% if on_sale %}
           {% assign off = product.price | minus: product.sale_price | times: 100.0 | divided_by: product.price | round %}
           <span class="lb-hero__off">{{ section_data.sale_label | default: "خصم" }} {{ off }}%</span>

@@ -1,22 +1,9 @@
 {% comment %}landing-builder:image_text{% endcomment %}
-<style>
-.lb-split{--lb-accent:rgb(var(--color-primary,26,24,20));padding:clamp(40px,6vw,80px) 16px;background:var(--lb-bg);color:var(--lb-text)}
-.lb-split__in{display:grid;gap:clamp(24px,4vw,64px);align-items:center;max-inline-size:1120px;margin:0 auto}
-.lb-split__img{display:block;inline-size:100%;aspect-ratio:4/3;object-fit:cover;border-radius:24px;box-shadow:0 24px 48px -28px rgba(0,0,0,.35)}
-.lb-split__kicker{margin:0 0 10px;color:var(--lb-accent);font-size:.9375rem;font-weight:700}
-.lb-split__title{margin:0;font-size:clamp(1.5rem,3.5vw,2.25rem);font-weight:800;line-height:1.3}
-.lb-split__text{margin:16px 0 0;font-size:1.0625rem;line-height:1.85;opacity:.8}
-.lb-split__list{display:grid;gap:12px;margin:24px 0 0;padding:0;list-style:none}
-.lb-split__list li{display:flex;gap:12px;align-items:flex-start;line-height:1.7}
-.lb-split__list li::before{content:"✓";display:grid;flex:none;place-items:center;inline-size:26px;block-size:26px;border-radius:50%;background:var(--lb-accent);color:var(--lb-on);font-size:.875rem;font-weight:800}
-.lb-split--solo .lb-split__in{max-inline-size:720px}
-@media(min-width:768px){.lb-split__in{grid-template-columns:1fr 1fr}.lb-split--solo .lb-split__in{grid-template-columns:1fr}.lb-split--end .lb-split__media{order:2}}
-</style>
 {% assign image = section_data.image | default: product.thumb %}
 <section class="lb-split{% if section_data.image_position == "end" %} lb-split--end{% endif %}{% if image == blank %} lb-split--solo{% endif %}" style="--lb-bg:{{ section_data.bg_color | default: "#F7F5F2" | split: ";" | first }};--lb-text:{{ section_data.text_color | default: "#1A1814" | split: ";" | first }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color | split: ";" | first }};--lb-on:#FFF;{% else %}--lb-on:rgb(var(--color-a11y,255,255,255));{% endif %}">
   <div class="lb-split__in">
     {% if image != blank %}
-      <div class="lb-split__media"><img class="lb-split__img" src="{{ image }}" alt="{{ section_data.title | default: product.name }}" loading="lazy"></div>
+      <div class="lb-split__media"><img class="lb-split__img" src="{{ image }}" alt="{{ section_data.title | default: product.name }}" width="800" height="600" loading="lazy"></div>
     {% endif %}
     <div>
       {% if section_data.kicker != blank %}<p class="lb-split__kicker">{{ section_data.kicker }}</p>{% endif %}

@@ -7,5 +7,6 @@ dist
 src/test-helpers.ts
 deploy
 blocks
+assets
 Dockerfile
 README.md

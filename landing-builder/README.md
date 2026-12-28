@@ -6,9 +6,10 @@ image and text, testimonials, questions, call to action), change each
 section's settings, see the size left, and save it to the product with the
 Admin API. Each section is a Liquid section (`custom-landing-section`): a
 template from `sections/`, the merchant's values, and the settings the
-merchant can also change in the dashboard's landing builder. Next to Save,
-the merchant picks where the store shows the landing: under the product
-page, or as the product page (the product's page settings
+merchant can also change in the dashboard's landing builder. The sections'
+CSS is in `assets/app.css`, which the store loads once for all of them.
+Next to Save, the merchant picks where the store shows the landing: under
+the product page, or as the product page (the product's page settings
 `show_landing_in_same_page` and `is_single_page`). Sections the app did not
 make stay as they are.
 
@@ -16,8 +17,8 @@ The guide that builds it, step by step:
 https://developers-docs.easyorders.ai/guides/product-landing-builder
 
 It is the starter of `easyorders app create` with the guide applied, and
-nothing else: the code under `src/`, `public/` and `sections/` is the code
-the guide shows.
+nothing else: the code under `src/`, `public/`, `sections/` and `assets/` is
+the code the guide shows.
 
 ## Run it
 
@@ -26,7 +27,8 @@ a developer account on testing, and a dev store there.
 
 1. Register your own app in the developer dashboard on testing, with the
    scopes in `eo.app.json` (`read_store`, `write_storefront`,
-   `write_products`).
+   `write_products`), and set its listing slug in its listing: the push
+   stores `assets/app.css` under it.
 2. In `eo.app.json`, put your app's id in `app_id` (the one here is our
    deployed app's), and change every address in `urls` and `webhooks` to
    your own host. A push replaces your app's settings with the file's.
@@ -50,7 +52,10 @@ a developer account on testing, and a dev store there.
 
    `eo app dev` opens a tunnel, gives your dev install its address, and
    prints the install link. Open it signed in to your dev store's dashboard,
-   approve the app, then open the app under **Installed apps**.
+   approve the app, then open the app under **Installed apps**. Since the
+   app has `assets/`, it also opens a second tunnel to `assets/`, asks once
+   for the store owner's approval of the preview, and prints a preview link
+   that shows your local `assets/app.css` on your dev store.
 
 For production, drop `--testing`, and in `.env` set production's consent
 page address (from the docs: Authentication, step 1) and leave
@@ -68,7 +73,8 @@ npm run build      # dist/, started with npm start
 
 | File | What it does |
 |---|---|
-| `sections/*.liquid` | Added. The sections' templates: hero, features, image and text, testimonials, questions, call to action. |
+| `sections/*.liquid` | Added. The sections' templates: hero, features, image and text, testimonials, questions, call to action. Each holds its key, its HTML and the merchant's colors as CSS variables, and no CSS. |
+| `assets/app.css` | Added. The sections' CSS, once for all of them: the store loads it on every page and in the dashboard's builders, and `eo app push` sends it. Without it (the app uninstalled, or the store's request for its apps' files slow or failed, on any page the store builds on its server), the sections show as plain HTML. |
 | `src/sections.ts` | Added. The catalog: each section's name, template (read from `sections/`, without the spaces that start its lines, nor its blank lines), settings (`section_schema`) and a new section's values (`section_data`). |
 | `src/landing.ts` | Added. The check of what the page sends (the sections, their values, and where the landing shows), the sections built from the catalog, and the size as the API counts it. |
 | `src/landing-api.ts` | Added. The JSON routes the page calls (search products, read and save a landing and where it shows), and the Admin API's refusals as the page shows them. |
@@ -158,7 +164,7 @@ assets/                 # optional, not in the starter
 - Blocks and files need the `write_storefront` scope (the starter has it); files need the app's listing slug, set in the developer dashboard.
 - `app.js` and `app.css` are public. To call an API, call your app's server (`urls.api_url`), which keeps the stores' tokens: see [Call your server from a block](#call-your-server-from-a-block).
 
-To add files, set the app's listing slug in the developer dashboard first (the files are stored under it), then create `assets/app.js` or `assets/app.css`. The starter ships no `assets/`, so its first push needs no listing slug.
+To add files, set the app's listing slug in the developer dashboard first (the files are stored under it), then create `assets/app.js` or `assets/app.css`. The starter ships no `assets/`, so its first push needs no listing slug; this app ships `assets/app.css`, so it does.
 
 While you work on them, `eo app dev` shows them on your dev store straight from your computer: it prints a preview link (the store's owner approves the preview once). Edit `blocks/` or `assets/` and reload the page; run `eo app push` when you're done. `eo app push` checks and sends them with the settings, and your dev store gets the draft at once. Other merchants get them once the version is reviewed and published.
 
