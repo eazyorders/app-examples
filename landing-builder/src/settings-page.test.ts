@@ -98,9 +98,14 @@ test("a valid session token opens the page, with the store's name and the UI kit
   assert.ok(html.includes(`<script src="${UI_KIT_URL}"></script>`));
   assert.ok(html.includes(`<script src="/static/builder.js" defer></script>`));
   assert.ok(html.includes(`<eo-link href="eo://products">`));
-  // Every script is a file: the policy allows no inline script.
-  assert.equal(html.match(/<script/g)?.length, 2);
-  assert.doesNotMatch(html, /<script>|\son\w+=/);
+  // Every script that runs is a file: the policy allows no inline script.
+  // The one other <script> is the sections' data, which never runs.
+  assert.equal(html.match(/<script src=/g)?.length, 2);
+  assert.equal(html.match(/<script type="application\/json" id="sections">/g)?.length, 1);
+  assert.equal(html.match(/<script/g)?.length, 3);
+  // The templates in the data hold onclick, as text; the page itself has none.
+  const page = html.replace(/<script type="application\/json" id="sections">[^<]*<\/script>/, "");
+  assert.doesNotMatch(page, /<script>|\son\w+=/);
 });
 
 test("the page may be shown in the dashboards' frames only, and runs the kit's file and its own", async () => {
