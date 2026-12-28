@@ -59,8 +59,6 @@ function pagePolicy(origins: string[]): string {
     "default-src 'none'",
     `script-src 'self' ${UI_KIT_URL}`,
     `connect-src 'self' ${UI_KIT_FILES}`,
-    // The landing's images, for the builder's preview.
-    "img-src https:",
     // The builder's own stylesheet, public/builder.css.
     "style-src 'self'",
     `font-src ${UI_KIT_FILES}`,

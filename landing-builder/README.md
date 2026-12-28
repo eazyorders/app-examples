@@ -208,7 +208,7 @@ The session token is a JWT the dashboard signs with the client secret (HS256), v
 The page's headers:
 
 - `Content-Security-Policy` with `frame-ancestors https://app.easy-orders.net https://app.easyorders.ai https://app.easyorders.dev`: only the merchant dashboards (production's two and testing's) may show it in a frame. While `NODE_ENV` is not `production`, the dashboard run on your computer, `https://seller.easyorders.localhost`, may too.
-- The same policy lets the page run its own scripts and the UI kit's one file, read the kit's fonts and icons from jsDelivr, load its own stylesheet (`style-src 'self'`), and show `https` images (`img-src https:`, for the landing's preview). No inline script: put yours in `public/`, served at `/static`.
+- The same policy lets the page run its own scripts and the UI kit's one file, read the kit's fonts and icons from jsDelivr, and load its own stylesheet (`style-src 'self'`). It shows no images: the preview draws the sections as cards, without them. No inline script: put yours in `public/`, served at `/static`.
 - `Referrer-Policy: no-referrer` and `Cache-Control: no-store`: the address carries the token.
 
 `@1` in the kit's URL is always the newest 1.x. To run one exact version, pin it with its `integrity` hash (the kit's README says how): change `UI_KIT_URL` in `src/settings-page.ts`, which the page and the policy both use, and add the hash to the page's `<script>` with `crossorigin="anonymous"`.
