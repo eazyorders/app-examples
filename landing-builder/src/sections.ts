@@ -10,6 +10,11 @@ import { readFileSync } from "node:fs";
 // key, {% comment %}landing-builder:<key>{% endcomment %}, so the app knows
 // its own sections when it reads a landing back (sectionKeyOf), even after a
 // new version of the app changed the template.
+//
+// The templates hold no CSS. Their CSS is in assets/app.css, which the store
+// loads once for all the sections, so each section saved is smaller: a
+// template sets the merchant's colors as CSS variables in a style attribute,
+// and app.css reads them.
 
 // A setting, as the dashboard's landing builder shows it. The app uses
 // these types only.

@@ -1,19 +1,4 @@
 {% comment %}landing-builder:features{% endcomment %}
-<style>
-.lb-features{--lb-accent:rgb(var(--color-primary,26,24,20));padding:clamp(40px,6vw,80px) 16px;background:var(--lb-bg);color:var(--lb-text)}
-.lb-features__in{max-inline-size:1120px;margin:0 auto}
-.lb-features__head{max-inline-size:640px;margin:0 auto clamp(24px,4vw,48px);text-align:center}
-.lb-features__title{margin:0;font-size:clamp(1.5rem,3.5vw,2.25rem);font-weight:800;line-height:1.3}
-.lb-features__sub{margin:12px 0 0;font-size:1.0625rem;line-height:1.8;opacity:.75}
-.lb-features__grid{display:grid;gap:16px;margin:0;padding:0;list-style:none}
-.lb-features__card{display:flex;gap:16px;align-items:flex-start;padding:20px;border-radius:20px;background:#FFF;box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px -16px rgba(0,0,0,.18)}
-.lb-features__icon{display:grid;flex:none;place-items:center;inline-size:52px;block-size:52px;border-radius:16px;background:var(--lb-accent);color:var(--lb-on,#FFF)}
-.lb-features__icon svg{inline-size:26px;block-size:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.lb-features__name{margin:0;font-size:1.125rem;font-weight:700}
-.lb-features__text{margin:6px 0 0;line-height:1.75;opacity:.75}
-@media(min-width:640px){.lb-features__grid{grid-template-columns:repeat(2,1fr)}}
-@media(min-width:1024px){.lb-features__grid{grid-template-columns:repeat(4,1fr)}.lb-features__card{flex-direction:column;padding:24px}}
-</style>
 <section class="lb-features" style="--lb-bg:{{ section_data.bg_color | default: "#FFFFFF" | split: ";" | first }};--lb-text:{{ section_data.text_color | default: "#1A1814" | split: ";" | first }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color | split: ";" | first }};--lb-on:#FFF;{% else %}--lb-on:rgb(var(--color-a11y,255,255,255));{% endif %}">
   <div class="lb-features__in">
     <div class="lb-features__head">
@@ -23,7 +8,7 @@
     <ul class="lb-features__grid">
       {% for item in section_data.items %}
         <li class="lb-features__card">
-          <span class="lb-features__icon"><svg viewBox="0 0 24 24" aria-hidden="true">
+          <span class="lb-features__icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             {% case item.icon %}
               {% when "truck" %}<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>
               {% when "shield" %}<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>
