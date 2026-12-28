@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkLanding, jsonBytes, LANDING_CHANGED } from "./landing.js";
+import { checkLanding, isPlace, jsonBytes, LANDING_CHANGED, pageSettingsFor, showsOf } from "./landing.js";
 
 // A section made in the dashboard, as the API answers it.
 const story = { id: "3b8d0f21-5c4e-4a2b-9d6f-7e8a9b0c1d22", type: "html", title: "Our story", html: "<p>Made in Cairo.</p>" };
@@ -43,4 +43,12 @@ test("a title keeps no alignment, or a centered one", () => {
 
 test("numbers and flags count as 0 and false", () => {
   assert.equal(jsonBytes({ height: 12345, is_circle: true }), jsonBytes({ height: 0, is_circle: false }));
+});
+
+test("a place is under or single, and sets both page settings", () => {
+  assert.equal(isPlace("under"), true);
+  assert.equal(isPlace("none"), false);
+  assert.deepEqual(pageSettingsFor("single"), { is_single_page: true, show_landing_in_same_page: false });
+  assert.equal(showsOf({ is_single_page: false, show_landing_in_same_page: true }), "under");
+  assert.equal(showsOf({ is_single_page: false, show_landing_in_same_page: false }), "none");
 });

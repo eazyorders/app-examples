@@ -4,6 +4,9 @@
 // - features: the landing to save, in order. Each section is either
 //   {"keep": "<ID>"}, a section the product has, kept as it is, or a
 //   section the builder makes, of plain text only (builderSection).
+// - shows: where the store shows the landing, "under" or "single", only
+//   when the merchant picked another place (showsOf). Left out, the
+//   product's page settings stay.
 // So the app never writes HTML or CSS of its own, and keeps what it does
 // not build. It checks that the landing is the one the page read right
 // before saving; the API has no conditional write, so a save made in the
@@ -61,6 +64,29 @@ export function checkLanding(body: unknown, current: Section[]): LandingCheck {
     features.push(built);
   }
   return { ok: true, features };
+}
+
+// Where the store shows the landing, from two of the product's page
+// settings (see /api-reference/products/overview#page-settings):
+// - "single": is_single_page, the landing replaces the top of the page;
+// - "under": show_landing_in_same_page, it shows under the usual page;
+// - "none": neither, and the store does not show it.
+export type Place = "under" | "single";
+export type Shows = Place | "none";
+
+export function isPlace(value: unknown): value is Place {
+  return value === "under" || value === "single";
+}
+
+export function showsOf(product: Section): Shows {
+  if (product.is_single_page === true) return "single";
+  return product.show_landing_in_same_page === true ? "under" : "none";
+}
+
+// The page settings for a place: both sent, so the API never finds both
+// true (422 excluded_with).
+export function pageSettingsFor(place: Place): Section {
+  return { is_single_page: place === "single", show_landing_in_same_page: place === "under" };
 }
 
 // A section the builder makes, rebuilt from its checked fields only, or

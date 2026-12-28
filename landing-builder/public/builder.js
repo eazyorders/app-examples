@@ -23,6 +23,9 @@ const changes = document.getElementById("changes");
 const save = document.getElementById("save");
 const reload = document.getElementById("reload");
 const status = document.getElementById("status");
+const placeSelect = document.getElementById("place");
+const placeWarning = document.getElementById("place-warning");
+const placeTip = document.getElementById("place-tip");
 
 // The product open in the builder, or null before one is picked:
 // - productId: the product's ID;
@@ -33,7 +36,11 @@ const status = document.getElementById("status");
 // - startBytes: the landing's size when it was read or saved: a landing
 //   over its limit can still be saved when it does not grow;
 // - changed: there is something to save;
-// - tooLarge: the API would refuse the landing for its size.
+// - tooLarge: the API would refuse the landing for its size;
+// - shows: where the store shows the landing, from the server: "under"
+//   the product page, "single" (as the product page), or "none";
+// - place: where the select next to Save says, the same values. Another
+//   place than shows is something to save.
 let state = null;
 
 // A product's landing is on its way: Save stays off until it is open.
@@ -635,6 +642,14 @@ function render() {
   update();
 }
 
+// The notes under the bar: the store does not show the landing while it
+// has no place, and as the product page it sells best with the cart
+// skipped.
+function notePlace() {
+  placeWarning.hidden = state.place !== "none";
+  placeTip.hidden = state.place !== "single";
+}
+
 // The preview, the size and the Save button: after every change.
 function update() {
   preview.replaceChildren(...state.rows.map(previewOf));
@@ -652,8 +667,10 @@ function update() {
 
   // The body is always limited. The landing's limits refuse it only when it grows.
   state.tooLarge = body > MAX_LANDING_BYTES || (left < 0 && landing > state.startBytes);
-  save.disabled = loading || !state.changed || state.tooLarge;
-  changes.textContent = state.changed ? "Unsaved changes" : "No changes to save";
+  const unsaved = state.changed || state.place !== state.shows;
+  save.disabled = loading || !unsaved || state.tooLarge;
+  changes.textContent = unsaved ? "Unsaved changes" : "No changes to save";
+  notePlace();
 
   // Over a limit: a badge on the size, and a message next to Save.
   const over = left < 0;
@@ -693,16 +710,30 @@ async function openProduct(productId) {
   loading = true;
   save.disabled = true;
   reload.disabled = true;
+  placeSelect.disabled = true;
   say("Loading the landing…");
   try {
     const answer = await callServer("GET", `/api/products/${encodeURIComponent(productId)}/landing`);
     if (run !== openRun) return;
     loading = false;
-    state = { productId, productBytes: answer.product_bytes, readIds: [], rows: [], startBytes: 0, changed: false, tooLarge: false };
+    state = {
+      productId,
+      productBytes: answer.product_bytes,
+      readIds: [],
+      rows: [],
+      startBytes: 0,
+      changed: false,
+      tooLarge: false,
+      shows: answer.shows,
+      place: answer.shows,
+    };
+    placeSelect.placeholder = "Not shown";
+    placeSelect.value = state.place; // "none" selects no option: the placeholder shows
     show(answer.features);
     picker.value = productId;
     for (const addButton of addButtons) addButton.disabled = false;
     reload.disabled = false;
+    placeSelect.disabled = false;
     say("");
   } catch (err) {
     if (run !== openRun) return;
@@ -710,6 +741,7 @@ async function openProduct(productId) {
     say(err.message);
     picker.value = state ? state.productId : "";
     reload.disabled = !state;
+    placeSelect.disabled = !state;
     if (state) update();
   }
 }
@@ -738,6 +770,12 @@ picker.addEventListener("querychange", () => {
 });
 picker.addEventListener("change", () => {
   if (picker.value) openProduct(picker.value);
+});
+
+placeSelect.addEventListener("change", () => {
+  if (!state) return;
+  state.place = placeSelect.value;
+  update();
 });
 
 // Reads the landing again, dropping what was not saved.
@@ -773,12 +811,22 @@ save.addEventListener("click", async () => {
   setSaving(true);
   say("");
   try {
-    const answer = await callServer("PUT", `/api/products/${encodeURIComponent(state.productId)}/landing`, {
-      read_ids: state.readIds,
-      features: state.rows.map(toSent),
-    });
+    const body = { read_ids: state.readIds, features: state.rows.map(toSent) };
+    // The place, only when the merchant picked another one: an untouched
+    // select never undoes a change made in the dashboard since.
+    const placePicked = state.place !== state.shows;
+    if (placePicked) body.shows = state.place;
+    const answer = await callServer("PUT", `/api/products/${encodeURIComponent(state.productId)}/landing`, body);
     toast("Landing saved", "success");
+    // Where the store shows it now. An untouched select follows it; a place
+    // the API refused stays picked, and Save on, to try it again.
+    state.shows = answer.shows;
+    if (!placePicked) {
+      state.place = answer.shows;
+      placeSelect.value = answer.shows;
+    }
     show(answer.features); // the landing as saved, with new section IDs
+    if (answer.shows_error) say(`The landing is saved, but where it shows is not: ${answer.shows_error}`);
   } catch (err) {
     say(err.message);
     if (err.code === "features_too_large" || err.code === "product_with_features_too_large") toast(err.message, "critical");
@@ -794,6 +842,7 @@ function setSaving(saving) {
   rowsList.inert = saving;
   picker.disabled = saving;
   reload.disabled = saving;
+  placeSelect.disabled = saving;
   for (const addButton of addButtons) addButton.disabled = saving;
 }
 

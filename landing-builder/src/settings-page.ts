@@ -227,7 +227,8 @@ function problemPage(res: Response, policy: string, status: number, message: str
 
 // The landing builder page. public/builder.js fills it in, and
 // public/builder.css lays out its two columns: the sections, and the size
-// and the preview beside them.
+// and the preview beside them. The bar at the top has Save, Reload, and
+// where the store shows the landing (the product's page settings).
 function settingsHtml(storeName: string): string {
   return `<!doctype html>
 <html lang="en" dir="ltr">
@@ -246,9 +247,15 @@ function settingsHtml(storeName: string): string {
           <eo-stack gap="small-300">
             <eo-text id="changes" type="strong">Pick a product to build its landing.</eo-text>
             <eo-text id="size-alert" tone="critical" hidden></eo-text>
+            <eo-text id="place-warning" tone="warning" hidden>Your store does not show this landing until you pick where it shows, next to Save.</eo-text>
+            <eo-text id="place-tip" color="subdued" hidden>As the product page, it sells best with Skip Cart and Purchase the product from the same page on, in the product's settings in the dashboard.</eo-text>
             <eo-text id="status" color="subdued" role="status"></eo-text>
           </eo-stack>
-          <eo-stack direction="inline" gap="small">
+          <eo-stack direction="inline" gap="small" alignItems="center">
+            <eo-select id="place" label="Where the store shows the landing" labelAccessibilityVisibility="exclusive" placeholder="Where it shows" disabled>
+              <eo-option value="under">Under the product page</eo-option>
+              <eo-option value="single">As the product page</eo-option>
+            </eo-select>
             <eo-button id="reload" disabled>Reload</eo-button>
             <eo-button id="save" variant="primary" disabled>Save</eo-button>
           </eo-stack>

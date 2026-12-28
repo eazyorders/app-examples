@@ -1,7 +1,16 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { AdminApiError, NotInstalledError, type AdminApi } from "./admin-api.js";
 import type { Config } from "./config.js";
-import { checkLanding, isObject, MAX_LANDING_BYTES, productBytes, type Section } from "./landing.js";
+import {
+  checkLanding,
+  isObject,
+  isPlace,
+  MAX_LANDING_BYTES,
+  pageSettingsFor,
+  productBytes,
+  showsOf,
+  type Section,
+} from "./landing.js";
 import type { ManagedInstaller } from "./managed-install.js";
 import { callerStore, requireSessionToken } from "./session.js";
 
@@ -72,7 +81,8 @@ export function landingApi(services: LandingApiServices): express.Router {
     res.json({ products: page.data.map(({ id, name, thumb }) => ({ id, name, thumb })) });
   });
 
-  // A product's landing, and the product's size for the page's size check.
+  // A product's landing, the product's size for the page's size check, and
+  // where the store shows the landing.
   router.get("/api/products/:id/landing", async (req, res) => {
     const storeId = callerStore(res);
     const path = "/products/" + req.params.id;
@@ -83,18 +93,32 @@ export function landingApi(services: LandingApiServices): express.Router {
     res.json({
       product: { id: product.id, name: product.name, thumb: product.thumb },
       product_bytes: productBytes(product),
+      shows: showsOf(product),
       features,
     });
   });
 
   // Saves the landing the page built: it replaces the product's whole
-  // landing. The answer is the landing as saved, with new section IDs.
+  // landing, then sets where the store shows it, when the page sent a
+  // place. The answer is the landing as saved, with new section IDs, and
+  // where the store shows it now.
   router.put("/api/products/:id/landing", express.json({ limit: "256kb" }), async (req, res) => {
     const storeId = callerStore(res);
-    const path = "/products/" + req.params.id + "/features";
+    const productPath = "/products/" + req.params.id;
+    const path = productPath + "/features";
 
-    // The landing as it is now: what the page read, and the sections it keeps.
-    const { features: current } = await adminApi.get<{ features: Section[] }>(storeId, path);
+    const place: unknown = isObject(req.body) ? req.body.shows : undefined;
+    if (place !== undefined && !isPlace(place)) {
+      res.status(422).json({ error: "invalid_place", message: 'Send "shows" as "under" or "single".' });
+      return;
+    }
+
+    // The landing as it is now: what the page read, and the sections it
+    // keeps. And the product, for where the store shows the landing.
+    const [{ features: current }, { product }] = await Promise.all([
+      adminApi.get<{ features: Section[] }>(storeId, path),
+      adminApi.get<{ product: Section }>(storeId, productPath),
+    ]);
     const checked = checkLanding(req.body, current);
     if (!checked.ok) {
       const error = checked.changed ? "landing_changed" : "invalid_landing";
@@ -110,47 +134,59 @@ export function landingApi(services: LandingApiServices): express.Router {
     }
 
     const saved = await adminApi.request<{ features: Section[] }>(storeId, "PUT", path, body);
-    res.json({ features: saved.features });
+    if (place === undefined) {
+      res.json({ features: saved.features, shows: showsOf(product) });
+      return;
+    }
+
+    // The place the merchant picked. The landing is saved already: a
+    // refusal here comes with it, as shows_error.
+    try {
+      const { product: changed } = await adminApi.request<{ product: Section }>(storeId, "PATCH", productPath, pageSettingsFor(place));
+      res.json({ features: saved.features, shows: showsOf(changed) });
+    } catch (err) {
+      res.json({ features: saved.features, shows: showsOf(product), shows_error: refusalOf(err, log).message });
+    }
   });
 
-  // The Admin API's refusals, as the page shows them. A body that is not
-  // JSON is the page's mistake. Anything else is the server's: logged, and
-  // a 500 without its details.
+  // The Admin API's refusals, as the page shows them (refusalOf).
   router.use("/api/products", (err: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(err);
-    if (err instanceof NotInstalledError) {
-      res.status(403).json({ error: "not_installed", message: "The app is not installed on this store. Install it again, then open it." });
-      return;
-    }
-    if (err instanceof AdminApiError) {
-      const code = errorCode(err.body);
-      const position = notHttpsSection(err.body);
-      if (position !== undefined) {
-        res.status(422).json({
-          error: "image_not_https",
-          message: `Section ${position} has an image link that is not an https link EasyOrders accepts. Fix it in the dashboard's landing builder, or remove the section.`,
-        });
-        return;
-      }
-      const refusal = code === undefined ? undefined : REFUSALS[code];
-      if (refusal) {
-        res.status(refusal.status).json({ error: code, message: refusal.message });
-        return;
-      }
-      log(`The Admin API refused a landing call: ${err.status} ${JSON.stringify(err.body)}`);
-      res.status(502).json({ error: "admin_api_failed", message: "EasyOrders refused the change. Try again in a moment." });
-      return;
-    }
-    const status = isObject(err) ? err.status : undefined;
-    if (typeof status === "number" && status >= 400 && status < 500) {
-      res.status(status).json({ error: "bad_request", message: "The page sent a landing that is not JSON. Reload the page, then try again." });
-      return;
-    }
-    log(`A landing call failed: ${err instanceof Error ? err.message : String(err)}`);
-    res.status(500).json({ error: "server_error", message: "Something went wrong. Try again in a moment." });
+    const { status, ...refusal } = refusalOf(err, log);
+    res.status(status).json(refusal);
   });
 
   return router;
+}
+
+// An error of a landing call, as the page shows it. A body that is not
+// JSON is the page's mistake. Anything else is the server's: logged, and a
+// 500 without its details.
+function refusalOf(err: unknown, log: (message: string) => void): { status: number; error: string; message: string } {
+  if (err instanceof NotInstalledError) {
+    return { status: 403, error: "not_installed", message: "The app is not installed on this store. Install it again, then open it." };
+  }
+  if (err instanceof AdminApiError) {
+    const code = errorCode(err.body);
+    const position = notHttpsSection(err.body);
+    if (position !== undefined) {
+      return {
+        status: 422,
+        error: "image_not_https",
+        message: `Section ${position} has an image link that is not an https link EasyOrders accepts. Fix it in the dashboard's landing builder, or remove the section.`,
+      };
+    }
+    const refusal = code === undefined ? undefined : REFUSALS[code];
+    if (code !== undefined && refusal) return { status: refusal.status, error: code, message: refusal.message };
+    log(`The Admin API refused a landing call: ${err.status} ${JSON.stringify(err.body)}`);
+    return { status: 502, error: "admin_api_failed", message: "EasyOrders refused the change. Try again in a moment." };
+  }
+  const status = isObject(err) ? err.status : undefined;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    return { status, error: "bad_request", message: "The page sent a landing that is not JSON. Reload the page, then try again." };
+  }
+  log(`A landing call failed: ${err instanceof Error ? err.message : String(err)}`);
+  return { status: 500, error: "server_error", message: "Something went wrong. Try again in a moment." };
 }
 
 // The position (from 1) of the first section a validation_failed refusal
