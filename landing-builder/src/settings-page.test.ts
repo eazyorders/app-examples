@@ -98,6 +98,7 @@ test("a valid session token opens the page, with the store's name and the UI kit
   assert.ok(html.includes(`<script src="${UI_KIT_URL}"></script>`));
   assert.ok(html.includes(`<script src="/static/builder.js" defer></script>`));
   assert.ok(html.includes(`<eo-link href="eo://products">`));
+  assert.ok(html.includes(`<body dir="ltr">`)); // English, left to right in an Arabic dashboard too
   // Every script that runs is a file: the policy allows no inline script.
   // The one other <script> is the sections' data, which never runs.
   assert.equal(html.match(/<script src=/g)?.length, 2);

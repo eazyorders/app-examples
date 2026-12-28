@@ -288,6 +288,21 @@ async function callServer(method, path, body) {
 
 function say(text) {
   status.textContent = text;
+  savedShown = false;
+}
+
+// The status line says a save went through until the next change.
+let savedShown = false;
+
+const PLACE_NAMES = { under: "under the product page", single: "as the product page" };
+
+function saySaved(shows, placeSet) {
+  say(placeSet && Object.hasOwn(PLACE_NAMES, shows) ? `Saved. The store shows the landing ${PLACE_NAMES[shows]}.` : "Saved.");
+  savedShown = true;
+}
+
+function clearSaved() {
+  if (savedShown) say("");
 }
 
 function toast(message, tone) {
@@ -331,8 +346,21 @@ function field(tag, label, value, onInput, attributes = {}, children = []) {
     const grow = () => (element.rows = linesOf(element.value, attributes.rows ?? 2));
     grow();
     element.addEventListener("input", grow);
+    typesInItsDirection(element);
   }
   return element;
+}
+
+// The page is left to right (its body's dir), whatever the dashboard's
+// language. The merchant's text reads in its own direction, Arabic right to
+// left: dir="auto" on the text area's own textarea, once the kit drew it
+// (the kit's fields have no option for it).
+function typesInItsDirection(element) {
+  if (!window.customElements) return;
+  window.customElements
+    .whenDefined(element.localName)
+    .then(() => element.updateComplete)
+    .then(() => element.shadowRoot?.querySelector("textarea")?.setAttribute("dir", "auto"));
 }
 
 const CHARS_PER_LINE = 80;
@@ -375,11 +403,13 @@ function isInvisible(ch) {
 function edited(row) {
   row.dirty = true;
   state.changed = true;
+  clearSaved();
   update();
 }
 
 function restructured() {
   state.changed = true;
+  clearSaved();
   render();
 }
 
@@ -683,6 +713,7 @@ picker.addEventListener("change", () => {
 placeSelect.addEventListener("change", () => {
   if (!state) return;
   state.place = placeSelect.value;
+  clearSaved();
   update();
 });
 
@@ -730,6 +761,7 @@ save.addEventListener("click", async () => {
     }
     show(answer.features); // the landing as saved, with new section IDs
     if (answer.shows_error) say(`The landing is saved, but where it shows is not: ${answer.shows_error}`);
+    else saySaved(answer.shows, placePicked);
   } catch (err) {
     say(err.message);
     if (err.code === "features_too_large" || err.code === "product_with_features_too_large") toast(err.message, "critical");

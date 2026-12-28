@@ -22,6 +22,25 @@
 {% assign image = section_data.image | default: product.thumb %}
 {% assign on_sale = false %}
 {% if product.sale_price > 0 and product.sale_price < product.price %}{% assign on_sale = true %}{% endif %}
+{% comment %}The prices as the store shows them, with thousands separators: 1,200 and 12,000.5.{% endcomment %}
+{% assign prices = "" %}
+{% assign amounts = product.price | append: " " | append: product.sale_price | split: " " %}
+{% for amount in amounts %}
+  {% assign parts = amount | split: "." %}
+  {% assign digits = parts.first | split: "" | reverse %}
+  {% assign shown = "" %}
+  {% for digit in digits %}
+    {% assign place = forloop.index0 | modulo: 3 %}
+    {% if place == 0 and forloop.index0 > 0 %}{% assign shown = shown | append: "," %}{% endif %}
+    {% assign shown = shown | append: digit %}
+  {% endfor %}
+  {% assign shown = shown | split: "" | reverse | join: "" %}
+  {% if parts.size > 1 %}{% assign shown = shown | append: "." | append: parts.last %}{% endif %}
+  {% assign prices = prices | append: shown | append: " " %}
+{% endfor %}
+{% assign prices = prices | split: " " %}
+{% assign price = prices[0] %}
+{% assign sale_price = prices[1] %}
 <section class="lb-hero{% if image == blank %} lb-hero--solo{% endif %}" style="--lb-bg:{{ section_data.bg_color | default: "#FFF8F1" | split: ";" | first }};--lb-text:{{ section_data.text_color | default: "#1A1814" | split: ";" | first }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color | split: ";" | first }};--lb-on:#FFF;{% endif %}">
   <div class="lb-hero__in">
     {% if image != blank %}
@@ -39,13 +58,13 @@
       {% if section_data.subtitle != blank %}<p class="lb-hero__sub">{{ section_data.subtitle }}</p>{% endif %}
       <p class="lb-hero__price">
         {% if on_sale %}
-          <span class="lb-hero__now">{{ product.sale_price }} {{ currency }}</span>
-          <s class="lb-hero__was">{{ product.price }} {{ currency }}</s>
+          <span class="lb-hero__now">{{ sale_price }} {{ currency }}</span>
+          <s class="lb-hero__was">{{ price }} {{ currency }}</s>
         {% else %}
-          <span class="lb-hero__now">{{ product.price }} {{ currency }}</span>
+          <span class="lb-hero__now">{{ price }} {{ currency }}</span>
         {% endif %}
       </p>
-      <button type="button" class="lb-hero__buy" data-product-id="{{ product.id }}" onclick="this.dispatchEvent(new CustomEvent('quick-view',{bubbles:true,detail:{productId:this.dataset.productId}}))">{{ section_data.button_text | default: "اطلب الآن" }}</button>
+      <button type="button" class="lb-hero__buy" data-product-id="{{ product.id }}" onclick="this.dispatchEvent(new CustomEvent(&quot;buy-now&quot;,{bubbles:true,detail:{productId:this.dataset.productId}}))">{{ section_data.button_text | default: "اطلب الآن" }}</button>
       {% if section_data.notes.size > 0 %}
         <ul class="lb-hero__notes">
           {% for note in section_data.notes %}{% if note.text != blank %}<li>{{ note.text }}</li>{% endif %}{% endfor %}
