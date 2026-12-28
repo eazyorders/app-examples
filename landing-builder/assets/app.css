@@ -4,7 +4,7 @@ page, checkout included, and in the dashboard's builders, so every selector
 starts with one of the app's lb- classes. The templates hold no CSS: the
 merchant's colors reach these rules through CSS variables (--lb-bg,
 --lb-text, --lb-accent, --lb-on) set in each section's style attribute.
-eo app push minifies it.
+easyorders app push minifies it.
 */
 
 /* Hero: sections/hero.liquid */
@@ -36,6 +36,7 @@ eo app push minifies it.
 .lb-features__grid{display:grid;gap:16px;margin:0;padding:0;list-style:none}
 .lb-features__card{display:flex;gap:16px;align-items:flex-start;padding:20px;border-radius:20px;background:#FFF;box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px -16px rgba(0,0,0,.18)}
 .lb-features__icon{display:grid;flex:none;place-items:center;inline-size:52px;block-size:52px;border-radius:16px;background:var(--lb-accent);color:var(--lb-on,#FFF)}
+.lb-features__icon svg{inline-size:26px;block-size:26px;fill:none;stroke:currentColor}
 .lb-features__name{margin:0;font-size:1.125rem;font-weight:700}
 .lb-features__text{margin:6px 0 0;line-height:1.75;opacity:.75}
 @media(min-width:640px){.lb-features__grid{grid-template-columns:repeat(2,1fr)}}
@@ -63,7 +64,7 @@ eo app push minifies it.
 .lb-reviews__grid{display:grid;gap:16px;margin:0;padding:0;list-style:none}
 .lb-reviews__card{display:flex;flex-direction:column;gap:16px;padding:24px;border-radius:20px;background:#FFF;box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px -16px rgba(0,0,0,.18)}
 .lb-reviews__stars{color:#F59E0B;font-size:1.125rem;letter-spacing:2px}
-.lb-reviews__stars span{color:#E5E7EB}
+.lb-reviews__stars span{color:#D1D5DB}
 .lb-reviews__text{flex:1;margin:0;font-size:1.0625rem;line-height:1.85}
 .lb-reviews__who{display:flex;gap:12px;align-items:center}
 .lb-reviews__avatar{display:grid;flex:none;place-items:center;inline-size:44px;block-size:44px;border-radius:50%;background:var(--lb-accent);color:var(--lb-on);font-weight:800}

@@ -52,7 +52,10 @@ a developer account on testing, and a dev store there.
 
    `eo app dev` opens a tunnel, gives your dev install its address, and
    prints the install link. Open it signed in to your dev store's dashboard,
-   approve the app, then open the app under **Installed apps**.
+   approve the app, then open the app under **Installed apps**. Since the
+   app has `assets/`, it also opens a second tunnel to `assets/`, asks once
+   for the store owner's approval of the preview, and prints a preview link
+   that shows your local `assets/app.css` on your dev store.
 
 For production, drop `--testing`, and in `.env` set production's consent
 page address (from the docs: Authentication, step 1) and leave
@@ -71,7 +74,7 @@ npm run build      # dist/, started with npm start
 | File | What it does |
 |---|---|
 | `sections/*.liquid` | Added. The sections' templates: hero, features, image and text, testimonials, questions, call to action. Each holds its key, its HTML and the merchant's colors as CSS variables, and no CSS. |
-| `assets/app.css` | Added. The sections' CSS, once for all of them: the store loads it on every page and in the dashboard's builders, and `eo app push` sends it. Without it (the app uninstalled, or the store's request for its apps' files too slow), the sections show as plain HTML. |
+| `assets/app.css` | Added. The sections' CSS, once for all of them: the store loads it on every page and in the dashboard's builders, and `eo app push` sends it. Without it (the app uninstalled, or the store's request for its apps' files slow or failed, on any page the store builds on its server), the sections show as plain HTML. |
 | `src/sections.ts` | Added. The catalog: each section's name, template (read from `sections/`, without the spaces that start its lines, nor its blank lines), settings (`section_schema`) and a new section's values (`section_data`). |
 | `src/landing.ts` | Added. The check of what the page sends (the sections, their values, and where the landing shows), the sections built from the catalog, and the size as the API counts it. |
 | `src/landing-api.ts` | Added. The JSON routes the page calls (search products, read and save a landing and where it shows), and the Admin API's refusals as the page shows them. |

@@ -76,12 +76,17 @@ test("the sections' CSS is in assets/app.css, and each of its rules styles the a
   for (const [key, { template }] of Object.entries(SECTIONS)) {
     assert.ok(!/<style/i.test(template), `${key}: no <style> in the template`);
   }
+  // Drop comments and @media wrappers, then take each rule's selectors.
   const css = readFileSync(new URL("../assets/app.css", import.meta.url), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/@media[^{]*\{/g, "");
   const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((rule) => rule[1].split(",").map((s) => s.trim()));
   assert.ok(selectors.length > 0);
-  for (const selector of selectors) assert.match(selector, /^\.lb-/, selector);
+  for (const selector of selectors) {
+    assert.match(selector, /^\.lb-/, selector);
+    // No sibling combinator: a rule never reaches the store's elements next to the app's.
+    assert.doesNotMatch(selector, /[~+]/, selector);
+  }
 });
 
 test("prices show with thousands separators, and their decimals", async () => {
