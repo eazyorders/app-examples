@@ -164,6 +164,7 @@ test("a product shown nowhere warns, and the place picked is saved", async () =>
   await settle();
   assert.equal(save.disabled, true);
   assert.equal(builder.elements.get("changes")!.textContent, "No changes to save");
+  assert.equal(builder.elements.get("status")!.textContent, "Saved. The store shows the landing as the product page.");
 });
 
 test("an untouched place is not sent, and follows where the store shows the landing", async () => {
@@ -178,6 +179,11 @@ test("an untouched place is not sent, and follows where the store shows the land
   await settle();
   assert.equal(builder.elements.get("place")!.value, "single");
   assert.equal(builder.elements.get("save")!.disabled, true);
+  assert.equal(builder.elements.get("status")!.textContent, "Saved.");
+
+  // The next change clears it.
+  builder.run(`add("faq")`);
+  assert.equal(builder.elements.get("status")!.textContent, "");
 });
 
 test("a place refused after the landing saved says so, and Save stays on", async () => {
@@ -253,4 +259,15 @@ test("colors the dashboard saved, in capitals or with alpha, are read back and s
   const [sent] = JSON.parse(saved(builder).body!).features;
   assert.deepEqual(sent, { section: "faq", section_data: { ...values, title: "More questions" } });
   assert.equal(builder.elements.get("status")!.textContent, "");
+});
+
+test("a text area types in its text's own direction, once the kit drew it", async () => {
+  const builder = loadBuilder();
+  const textarea = { dir: "", setAttribute(name: string, value: string) { if (name === "dir") this.dir = value; } };
+  builder.run(`window.customElements = { whenDefined: async () => {} };`);
+  const area = builder.run(`field("eo-text-area", "Title", "اطلب الآن", () => {})`);
+  area.updateComplete = Promise.resolve(true);
+  area.shadowRoot = { querySelector: (selector: string) => (selector === "textarea" ? textarea : null) };
+  await settle();
+  assert.equal(textarea.dir, "auto");
 });

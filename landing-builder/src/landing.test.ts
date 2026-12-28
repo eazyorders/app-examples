@@ -71,6 +71,31 @@ test("every template parses, and prints the product and the values escaped", asy
   assert.equal(sectionKeyOf("{% comment %}landing-builder:nope{% endcomment %}"), undefined);
 });
 
+test("prices show with thousands separators, and their decimals", async () => {
+  const liquid = new Liquid({ outputEscape: "escape", templates: {} });
+  const shown = async (key: string, price: number, sale_price: number) => {
+    const { template, section_data } = SECTIONS[key];
+    const html = await liquid.parseAndRender(template, { section_data, product: { id: "p-1", name: "Cup", price, sale_price }, currency: "EGP", theme_data: {} });
+    return html.replace(/\s+/g, " ");
+  };
+  for (const key of ["hero", "call_to_action"]) {
+    assert.ok((await shown(key, 1200, 0)).includes("1,200 EGP"), key);
+    assert.ok((await shown(key, 999, 0)).includes("999 EGP"), key);
+    assert.ok((await shown(key, 0, 0)).includes("0 EGP"), key);
+    const sale = await shown(key, 12000.5, 1450);
+    assert.ok(sale.includes("1,450 EGP") && sale.includes("12,000.5 EGP"), key);
+  }
+});
+
+test("a buy button scrolls to the checkout form when the page has one, else opens the quick view", () => {
+  for (const key of ["hero", "call_to_action"]) {
+    const onclick = /onclick="([^"]*)"/.exec(SECTIONS[key].template)![1];
+    assert.ok(!onclick.includes("{{"), `${key}: no value printed into onclick`);
+    assert.ok(onclick.includes("document.querySelector('.form_checkout_btn')"), key);
+    assert.ok(onclick.includes("new CustomEvent('quick-view'") && onclick.includes("this.dataset.productId"), key);
+  }
+});
+
 test("a landing that changed since the page read it is refused", () => {
   const added = { id: "4c9e1a32-6d5f-4b3c-8e7a-8f9b0c1d2e33", type: "faq", title: "New" };
   const result = checkLanding({ read_ids: [story.id], features: [{ keep: story.id }] }, [story, added]);

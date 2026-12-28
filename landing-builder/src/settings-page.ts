@@ -227,7 +227,9 @@ function problemPage(res: Response, policy: string, status: number, message: str
 // The landing builder page. public/builder.js fills it in, and
 // public/builder.css lays out its two columns: the sections, and the size
 // and the preview beside them. The bar at the top has Save, Reload, and
-// where the store shows the landing (the product's page settings).
+// where the store shows the landing (the product's page settings). The
+// body stays left to right: the app bridge sets the dashboard's language and
+// direction on <html>, and the page's text is English.
 function settingsHtml(storeName: string): string {
   return `<!doctype html>
 <html lang="en" dir="ltr">
@@ -240,7 +242,7 @@ function settingsHtml(storeName: string): string {
     <script src="/static/builder.js" defer></script>
     <script type="application/json" id="sections">${sectionsJson()}</script>
   </head>
-  <body>
+  <body dir="ltr">
     <eo-page heading="Landing builder" inlineSize="large">
       <eo-box padding="small base" background="base" border="base" borderRadius="base">
         <eo-stack direction="inline" gap="base" justifyContent="space-between" alignItems="center">

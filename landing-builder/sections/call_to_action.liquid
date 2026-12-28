@@ -10,6 +10,25 @@
 .lb-cta__buy{display:inline-flex;align-items:center;justify-content:center;inline-size:100%;max-inline-size:360px;min-block-size:56px;padding:0 40px;border:0;border-radius:999px;background:var(--lb-text);color:var(--lb-bg);font:inherit;font-size:1.125rem;font-weight:700;cursor:pointer;box-shadow:0 12px 24px -12px rgba(0,0,0,.5);transition:transform .15s}
 .lb-cta__buy:hover{transform:translateY(-2px)}
 </style>
+{% comment %}The prices as the store shows them, with thousands separators: 1,200 and 12,000.5.{% endcomment %}
+{% assign prices = "" %}
+{% assign amounts = product.price | append: " " | append: product.sale_price | split: " " %}
+{% for amount in amounts %}
+  {% assign parts = amount | split: "." %}
+  {% assign digits = parts.first | split: "" | reverse %}
+  {% assign shown = "" %}
+  {% for digit in digits %}
+    {% assign place = forloop.index0 | modulo: 3 %}
+    {% if place == 0 and forloop.index0 > 0 %}{% assign shown = shown | append: "," %}{% endif %}
+    {% assign shown = shown | append: digit %}
+  {% endfor %}
+  {% assign shown = shown | split: "" | reverse | join: "" %}
+  {% if parts.size > 1 %}{% assign shown = shown | append: "." | append: parts.last %}{% endif %}
+  {% assign prices = prices | append: shown | append: " " %}
+{% endfor %}
+{% assign prices = prices | split: " " %}
+{% assign price = prices[0] %}
+{% assign sale_price = prices[1] %}
 <section class="lb-cta" style="--lb-bg:{{ section_data.bg_color | default: "rgb(var(--color-primary,26,24,20))" | split: ";" | first }};--lb-text:{{ section_data.text_color | default: "rgb(var(--color-a11y,255,255,255))" | split: ";" | first }};">
   <div class="lb-cta__box">
     {% if section_data.urgency != blank %}<span class="lb-cta__urgent">{{ section_data.urgency }}</span>{% endif %}
@@ -17,12 +36,12 @@
     {% if section_data.text != blank %}<p class="lb-cta__text">{{ section_data.text }}</p>{% endif %}
     <p class="lb-cta__price">
       {% if product.sale_price > 0 and product.sale_price < product.price %}
-        <span>{{ product.sale_price }} {{ currency }}</span>
-        <s>{{ product.price }} {{ currency }}</s>
+        <span>{{ sale_price }} {{ currency }}</span>
+        <s>{{ price }} {{ currency }}</s>
       {% else %}
-        <span>{{ product.price }} {{ currency }}</span>
+        <span>{{ price }} {{ currency }}</span>
       {% endif %}
     </p>
-    <button type="button" class="lb-cta__buy" data-product-id="{{ product.id }}" onclick="this.dispatchEvent(new CustomEvent('quick-view',{bubbles:true,detail:{productId:this.dataset.productId}}))">{{ section_data.button_text | default: "اطلب الآن" }}</button>
+    <button type="button" class="lb-cta__buy" data-product-id="{{ product.id }}" onclick="var b=document.querySelector('.form_checkout_btn'),f=b&&b.closest('form');if(f){f.scrollIntoView({behavior:'smooth',block:'start'});var i=f.querySelector('input:not([type=hidden]),select,textarea');if(i)i.focus({preventScroll:true})}else this.dispatchEvent(new CustomEvent('quick-view',{bubbles:true,detail:{productId:this.dataset.productId}}))">{{ section_data.button_text | default: "اطلب الآن" }}</button>
   </div>
 </section>
