@@ -11,8 +11,8 @@ import { sessionToken, tempFile, testConfig } from "./test-helpers.js";
 const PRODUCT = "5d0e2b43-7e6f-4c4d-9f8b-9a0c1d2e3f44";
 const story = { id: "3b8d0f21-5c4e-4a2b-9d6f-7e8a9b0c1d22", type: "html", title: "Our story", html: "<p>Made in Cairo.</p>" };
 
-// The Admin API calls the routes made, and the product's page settings as
-// the stand-in API keeps them.
+// The Admin API calls the routes made, and the product as the stand-in
+// API keeps it.
 type ApiCall = { method: string; path: string; body?: unknown };
 let calls: ApiCall[];
 let product: Record<string, unknown>;
@@ -77,62 +77,49 @@ function saveLanding(body: unknown): Promise<Response> {
 }
 
 const kept = { read_ids: [story.id], features: [{ keep: story.id }] };
-const underThePage = { is_single_page: false, show_landing_in_same_page: true };
 
-test("a product's landing comes with its page settings", async () => {
+test("a product's landing comes with where the store shows it", async () => {
   product.is_single_page = true;
   const res = await fetch(`${base}/api/products/${PRODUCT}/landing`, { headers: { Authorization: `Bearer ${sessionToken()}` } });
   assert.equal(res.status, 200);
-  const answer = await res.json();
-  assert.deepEqual(answer.page_settings, { is_single_page: true, show_landing_in_same_page: false });
+  assert.equal((await res.json()).shows, "single");
 });
 
-test("a place the product does not have is set after the landing, with both page settings", async () => {
-  const res = await saveLanding({ ...kept, page_settings: underThePage });
+test("a place sent is set after the landing, with both page settings", async () => {
+  const res = await saveLanding({ ...kept, shows: "under" });
   assert.equal(res.status, 200);
   assert.deepEqual(
     calls.map(({ method, path }) => `${method} ${path}`),
     [`GET /products/${PRODUCT}/features`, `GET /products/${PRODUCT}`, `PUT /products/${PRODUCT}/features`, `PATCH /products/${PRODUCT}`]
   );
-  assert.deepEqual(calls[3].body, underThePage);
+  assert.deepEqual(calls[3].body, { is_single_page: false, show_landing_in_same_page: true });
   const answer = await res.json();
-  assert.deepEqual(answer.page_settings, underThePage);
+  assert.equal(answer.shows, "under");
   assert.equal(answer.features.length, 1);
 });
 
-test("the place the product has already, or none sent, changes no page setting", async () => {
-  product.show_landing_in_same_page = true;
-  const same = await (await saveLanding({ ...kept, page_settings: underThePage })).json();
-  assert.deepEqual(same.page_settings, underThePage);
-  const none = await (await saveLanding(kept)).json();
-  assert.equal(none.page_settings, undefined);
+test("no place sent changes no page setting, and answers where the store shows the landing", async () => {
+  product.is_single_page = true;
+  const answer = await (await saveLanding(kept)).json();
+  assert.equal(answer.shows, "single");
   assert.ok(calls.every((call) => call.method !== "PATCH"));
-  assert.equal(calls.filter((call) => call.path === `/products/${PRODUCT}`).length, 1);
 });
 
-test("page settings that are not one place are refused, and nothing is saved", async () => {
-  const wrong = [
-    { is_single_page: true, show_landing_in_same_page: true },
-    { is_single_page: false, show_landing_in_same_page: false },
-    { is_single_page: "yes", show_landing_in_same_page: false },
-    { is_single_page: true, show_landing_in_same_page: false, is_skip_cart: true },
-    "is_single_page",
-    null,
-  ];
-  for (const page_settings of wrong) {
-    const res = await saveLanding({ ...kept, page_settings });
-    assert.equal(res.status, 422, JSON.stringify(page_settings));
-    assert.equal((await res.json()).error, "invalid_page_settings");
+test("a place that is not under or single is refused, and nothing is saved", async () => {
+  for (const shows of ["none", "is_single_page", true, null, { is_single_page: true }]) {
+    const res = await saveLanding({ ...kept, shows });
+    assert.equal(res.status, 422, JSON.stringify(shows));
+    assert.equal((await res.json()).error, "invalid_place");
   }
   assert.deepEqual(calls, []);
 });
 
 test("a refused place still answers the saved landing, with why", async () => {
   refusePatch = true;
-  const res = await saveLanding({ ...kept, page_settings: underThePage });
+  const res = await saveLanding({ ...kept, shows: "under" });
   assert.equal(res.status, 200);
   const answer = await res.json();
   assert.equal(answer.features[0].id, "4c9e1a32-6d5f-4b3c-8e7a-8f9b0c1d2e33");
-  assert.deepEqual(answer.page_settings, { is_single_page: false, show_landing_in_same_page: false });
-  assert.equal(answer.page_settings_error, "Too many changes at once. Try again in a moment.");
+  assert.equal(answer.shows, "none");
+  assert.equal(answer.shows_error, "Too many changes at once. Try again in a moment.");
 });

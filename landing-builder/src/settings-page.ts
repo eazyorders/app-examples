@@ -247,14 +247,14 @@ function settingsHtml(storeName: string): string {
           <eo-stack gap="small-300">
             <eo-text id="changes" type="strong">Pick a product to build its landing.</eo-text>
             <eo-text id="size-alert" tone="critical" hidden></eo-text>
-            <eo-text id="shows-warning" tone="warning" hidden>Your store does not show this landing until you pick where it shows, next to Save.</eo-text>
-            <eo-text id="shows-tip" color="subdued" hidden>As the product page, it sells best with Skip Cart and Purchase the product from the same page on, in the product's settings in the dashboard.</eo-text>
+            <eo-text id="place-warning" tone="warning" hidden>Your store does not show this landing until you pick where it shows, next to Save.</eo-text>
+            <eo-text id="place-tip" color="subdued" hidden>As the product page, it sells best with Skip Cart and Purchase the product from the same page on, in the product's settings in the dashboard.</eo-text>
             <eo-text id="status" color="subdued" role="status"></eo-text>
           </eo-stack>
           <eo-stack direction="inline" gap="small" alignItems="center">
-            <eo-select id="shows" label="Where the store shows the landing" labelAccessibilityVisibility="exclusive" placeholder="Where it shows" disabled>
-              <eo-option value="show_landing_in_same_page">Under the product page</eo-option>
-              <eo-option value="is_single_page">As the product page</eo-option>
+            <eo-select id="place" label="Where the store shows the landing" labelAccessibilityVisibility="exclusive" placeholder="Where it shows" disabled>
+              <eo-option value="under">Under the product page</eo-option>
+              <eo-option value="single">As the product page</eo-option>
             </eo-select>
             <eo-button id="reload" disabled>Reload</eo-button>
             <eo-button id="save" variant="primary" disabled>Save</eo-button>

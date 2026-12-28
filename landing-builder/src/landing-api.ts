@@ -3,12 +3,12 @@ import { AdminApiError, NotInstalledError, type AdminApi } from "./admin-api.js"
 import type { Config } from "./config.js";
 import {
   checkLanding,
-  checkPageSettings,
   isObject,
+  isPlace,
   MAX_LANDING_BYTES,
-  pageSettingsOf,
+  pageSettingsFor,
   productBytes,
-  samePageSettings,
+  showsOf,
   type Section,
 } from "./landing.js";
 import type { ManagedInstaller } from "./managed-install.js";
@@ -82,7 +82,7 @@ export function landingApi(services: LandingApiServices): express.Router {
   });
 
   // A product's landing, the product's size for the page's size check, and
-  // its page settings: where the store shows the landing.
+  // where the store shows the landing.
   router.get("/api/products/:id/landing", async (req, res) => {
     const storeId = callerStore(res);
     const path = "/products/" + req.params.id;
@@ -93,32 +93,31 @@ export function landingApi(services: LandingApiServices): express.Router {
     res.json({
       product: { id: product.id, name: product.name, thumb: product.thumb },
       product_bytes: productBytes(product),
-      page_settings: pageSettingsOf(product),
+      shows: showsOf(product),
       features,
     });
   });
 
   // Saves the landing the page built: it replaces the product's whole
-  // landing, then sets where the store shows it, when the page sent that.
-  // The answer is the landing as saved, with new section IDs, and the page
-  // settings the product has.
+  // landing, then sets where the store shows it, when the page sent a
+  // place. The answer is the landing as saved, with new section IDs, and
+  // where the store shows it now.
   router.put("/api/products/:id/landing", express.json({ limit: "256kb" }), async (req, res) => {
     const storeId = callerStore(res);
     const productPath = "/products/" + req.params.id;
     const path = productPath + "/features";
 
-    const sentSettings = isObject(req.body) ? req.body.page_settings : undefined;
-    const settings = checkPageSettings(sentSettings);
-    if (sentSettings !== undefined && !settings) {
-      res.status(422).json({ error: "invalid_page_settings", message: "Pick where the landing shows: under the product page, or as the product page." });
+    const place: unknown = isObject(req.body) ? req.body.shows : undefined;
+    if (place !== undefined && !isPlace(place)) {
+      res.status(422).json({ error: "invalid_place", message: 'Send "shows" as "under" or "single".' });
       return;
     }
 
     // The landing as it is now: what the page read, and the sections it
-    // keeps. And the product's page settings, when the page sent some.
-    const [{ features: current }, stored] = await Promise.all([
+    // keeps. And the product, for where the store shows the landing.
+    const [{ features: current }, { product }] = await Promise.all([
       adminApi.get<{ features: Section[] }>(storeId, path),
-      settings && adminApi.get<{ product: Section }>(storeId, productPath).then(({ product }) => pageSettingsOf(product)),
+      adminApi.get<{ product: Section }>(storeId, productPath),
     ]);
     const checked = checkLanding(req.body, current);
     if (!checked.ok) {
@@ -135,19 +134,18 @@ export function landingApi(services: LandingApiServices): express.Router {
     }
 
     const saved = await adminApi.request<{ features: Section[] }>(storeId, "PUT", path, body);
-    if (!settings || !stored || samePageSettings(settings, stored)) {
-      res.json({ features: saved.features, page_settings: stored });
+    if (place === undefined) {
+      res.json({ features: saved.features, shows: showsOf(product) });
       return;
     }
 
-    // Where the store shows the landing, only when the merchant changed it.
-    // Both fields go together, so the API never finds both true. The landing
-    // is saved already: a refusal here comes with it, as page_settings_error.
+    // The place the merchant picked. The landing is saved already: a
+    // refusal here comes with it, as shows_error.
     try {
-      const { product } = await adminApi.request<{ product: Section }>(storeId, "PATCH", productPath, settings);
-      res.json({ features: saved.features, page_settings: pageSettingsOf(product) });
+      const { product: changed } = await adminApi.request<{ product: Section }>(storeId, "PATCH", productPath, pageSettingsFor(place));
+      res.json({ features: saved.features, shows: showsOf(changed) });
     } catch (err) {
-      res.json({ features: saved.features, page_settings: stored, page_settings_error: refusalOf(err, log).message });
+      res.json({ features: saved.features, shows: showsOf(product), shows_error: refusalOf(err, log).message });
     }
   });
 

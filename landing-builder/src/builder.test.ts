@@ -50,10 +50,8 @@ function loadBuilder() {
 // Lets the page's awaits run.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// A product's page settings, as the server answers them: the landing shows
-// under the product page, or nowhere.
-const under = { is_single_page: false, show_landing_in_same_page: true };
-const neither = { is_single_page: false, show_landing_in_same_page: false };
+// Runs the listener the page put on an element for an event.
+const fire = (element: Record<string, unknown>, type: string) => (element.on as Record<string, () => void>)[type]();
 
 const kindOf = (builder: ReturnType<typeof loadBuilder>, section: object) => {
   return builder.run(`rowOf(${JSON.stringify(section)}).kind`);
@@ -79,7 +77,7 @@ test("an image link is one the API accepts, or the section is kept", () => {
 
 test("Save stays off while another product loads", async () => {
   const builder = loadBuilder();
-  const landing = { features: [{ id: "s-1", type: "simple", title: "Soft cotton", description: "" }], product_bytes: 1000, page_settings: under };
+  const landing = { features: [{ id: "s-1", type: "simple", title: "Soft cotton", description: "" }], product_bytes: 1000, shows: "under" };
   const save = builder.elements.get("save")!;
 
   builder.run(`openProduct("a")`);
@@ -98,7 +96,7 @@ test("the too-large message counts what still stops the save", async () => {
   const builder = loadBuilder();
   builder.run(`openProduct("a")`);
   await settle();
-  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [], product_bytes: 1000, page_settings: under });
+  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [], product_bytes: 1000, shows: "under" });
   await settle();
 
   // A landing that grew past 50 KB, its body past 50 KB too, but by less.
@@ -110,50 +108,74 @@ test("the too-large message counts what still stops the save", async () => {
   assert.equal(builder.elements.get("size-alert")!.textContent, `The landing is ${expected} KB too large to save. Shorten its text, or remove sections.`);
 });
 
-test("a product shown nowhere warns, and the place picked is saved with both page settings", async () => {
+// Opens product "a", whose landing has no sections, with the store
+// showing it where shows says.
+async function openWith(shows: string) {
   const builder = loadBuilder();
   builder.run(`openProduct("a")`);
   await settle();
-  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [], product_bytes: 1000, page_settings: neither });
+  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [], product_bytes: 1000, shows });
   await settle();
+  return builder;
+}
 
-  const shows = builder.elements.get("shows")!;
+// The body of the save the page sent.
+const saved = (builder: ReturnType<typeof loadBuilder>) => builder.calls.find((call) => call.body !== undefined)!;
+
+test("a product shown nowhere warns, and the place picked is saved", async () => {
+  const builder = await openWith("none");
+  const place = builder.elements.get("place")!;
   const save = builder.elements.get("save")!;
-  assert.equal(shows.value, "");
-  assert.equal(builder.elements.get("shows-warning")!.hidden, false);
+  assert.equal(place.value, "none");
+  assert.equal(builder.elements.get("place-warning")!.hidden, false);
   assert.equal(save.disabled, true);
 
   // The merchant picks the single page: a tip, and Save on.
-  shows.value = "is_single_page";
-  (shows.on as Record<string, () => void>).change();
-  assert.equal(builder.elements.get("shows-warning")!.hidden, true);
-  assert.equal(builder.elements.get("shows-tip")!.hidden, false);
+  place.value = "single";
+  fire(place, "change");
+  assert.equal(builder.elements.get("place-warning")!.hidden, true);
+  assert.equal(builder.elements.get("place-tip")!.hidden, false);
   assert.equal(save.disabled, false);
 
-  (save.on as Record<string, () => void>).click();
+  fire(save, "click");
   await settle();
-  const put = builder.calls.find((call) => call.body !== undefined)!;
-  assert.deepEqual(JSON.parse(put.body!).page_settings, { is_single_page: true, show_landing_in_same_page: false });
-  put.answer({ features: [], page_settings: { is_single_page: true, show_landing_in_same_page: false } });
+  assert.equal(JSON.parse(saved(builder).body!).shows, "single");
+  saved(builder).answer({ features: [], shows: "single" });
   await settle();
   assert.equal(save.disabled, true);
   assert.equal(builder.elements.get("changes")!.textContent, "No changes to save");
 });
 
-test("a place refused after the landing saved says so, and Save stays on", async () => {
-  const builder = loadBuilder();
-  builder.run(`openProduct("a")`);
+test("an untouched place is not sent, and follows where the store shows the landing", async () => {
+  const builder = await openWith("under");
+  builder.run(`state.rows.push({ kind: "description", source: null, dirty: true, text: "Soft cotton" }); edited(state.rows[0]);`);
+  fire(builder.elements.get("save")!, "click");
   await settle();
-  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [], product_bytes: 1000, page_settings: neither });
-  await settle();
+  assert.equal("shows" in JSON.parse(saved(builder).body!), false);
 
-  const shows = builder.elements.get("shows")!;
-  shows.value = "show_landing_in_same_page";
-  (shows.on as Record<string, () => void>).change();
-  (builder.elements.get("save")!.on as Record<string, () => void>).click();
+  // Meanwhile, the merchant made it the single page in the dashboard.
+  saved(builder).answer({ features: [], shows: "single" });
   await settle();
-  builder.calls.find((call) => call.body !== undefined)!.answer({ features: [], page_settings: neither, page_settings_error: "Too many changes at once. Try again in a moment." });
+  assert.equal(builder.elements.get("place")!.value, "single");
+  assert.equal(builder.elements.get("save")!.disabled, true);
+});
+
+test("a place refused after the landing saved says so, and Save stays on", async () => {
+  const builder = await openWith("none");
+  const place = builder.elements.get("place")!;
+  place.value = "under";
+  fire(place, "change");
+  fire(builder.elements.get("save")!, "click");
+  await settle();
+  saved(builder).answer({ features: [], shows: "none", shows_error: "Too many changes at once. Try again in a moment." });
   await settle();
   assert.equal(builder.elements.get("status")!.textContent, "The landing is saved, but where it shows is not: Too many changes at once. Try again in a moment.");
+  assert.equal(place.value, "under");
   assert.equal(builder.elements.get("save")!.disabled, false);
+});
+
+test("the place is off while a product loads", async () => {
+  const builder = await openWith("under");
+  builder.run(`openProduct("b")`);
+  assert.equal(builder.elements.get("place")!.disabled, true);
 });
