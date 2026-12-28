@@ -13,14 +13,14 @@
 @media(min-width:768px){.lb-split__in{grid-template-columns:1fr 1fr}.lb-split--solo .lb-split__in{grid-template-columns:1fr}.lb-split--end .lb-split__media{order:2}}
 </style>
 {% assign image = section_data.image | default: product.thumb %}
-<section class="lb-split{% if section_data.image_position == "end" %} lb-split--end{% endif %}{% if image == blank %} lb-split--solo{% endif %}" style="--lb-bg:{{ section_data.bg_color | default: "#F7F5F2" }};--lb-text:{{ section_data.text_color | default: "#1A1814" }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color }};--lb-on:#FFF;{% else %}--lb-on:rgb(var(--color-a11y,255,255,255));{% endif %}">
+<section class="lb-split{% if section_data.image_position == "end" %} lb-split--end{% endif %}{% if image == blank %} lb-split--solo{% endif %}" style="--lb-bg:{{ section_data.bg_color | default: "#F7F5F2" | split: ";" | first }};--lb-text:{{ section_data.text_color | default: "#1A1814" | split: ";" | first }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color | split: ";" | first }};--lb-on:#FFF;{% else %}--lb-on:rgb(var(--color-a11y,255,255,255));{% endif %}">
   <div class="lb-split__in">
     {% if image != blank %}
       <div class="lb-split__media"><img class="lb-split__img" src="{{ image }}" alt="{{ section_data.title | default: product.name }}" loading="lazy"></div>
     {% endif %}
     <div>
       {% if section_data.kicker != blank %}<p class="lb-split__kicker">{{ section_data.kicker }}</p>{% endif %}
-      <h2 class="lb-split__title">{{ section_data.title }}</h2>
+      {% if section_data.title != blank %}<h2 class="lb-split__title">{{ section_data.title }}</h2>{% endif %}
       {% if section_data.text != blank %}<p class="lb-split__text">{{ section_data.text }}</p>{% endif %}
       {% if section_data.points.size > 0 %}
         <ul class="lb-split__list">

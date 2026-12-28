@@ -104,9 +104,20 @@ function copy(value) {
 // A section's values for its settings: the ones saved, the merchant's
 // changes in the dashboard included, and a new setting's default.
 function valuesOf(key, saved) {
+  return valuesFor(SECTIONS[key].section_schema, saved, SECTIONS[key].section_data);
+}
+
+// Values for settings, as the server fills them (checkValues in
+// src/landing.ts): each one saved, else its default. A list's items get
+// theirs from their fields, and a list that is not one is empty. Values
+// the settings do not have are left out.
+function valuesFor(settings, saved, defaults = {}) {
+  const from = typeof saved === "object" && saved !== null ? saved : {};
   const values = {};
-  for (const setting of SECTIONS[key].section_schema) {
-    values[setting.name] = Object.hasOwn(saved ?? {}, setting.name) ? copy(saved[setting.name]) : copy(SECTIONS[key].section_data[setting.name]);
+  for (const setting of settings) {
+    const value = from[setting.name] ?? defaults[setting.name] ?? setting.default ?? (setting.type === "object_array" ? [] : "");
+    values[setting.name] =
+      setting.type === "object_array" ? (Array.isArray(value) ? value : []).map((item) => valuesFor(setting.fields, item)) : copy(value);
   }
   return values;
 }
@@ -142,17 +153,20 @@ function toSent(row) {
   return !row.dirty && row.source ? { keep: row.source.id } : { section: row.key, section_data: row.values };
 }
 
-// What is wrong with a row's values, as the server checks them
-// (checkValues in src/landing.ts), or "" when nothing is.
+// What is wrong with a row's values, in the server's words (checkSetting
+// in src/landing.ts), or "" when nothing is.
 function problemOf(settings, values) {
   for (const setting of settings) {
     const value = values[setting.name];
     const name = `"${setting.description}"`;
-    if (setting.type === "string" && !(typeof value === "string" && value.length <= MAX_TEXT_LENGTH)) return `${name} must be at most ${MAX_TEXT_LENGTH} characters.`;
+    if (setting.type === "string" && !(typeof value === "string" && value.length <= MAX_TEXT_LENGTH && !value.includes("\u0000"))) {
+      return `${name} must be text of at most ${MAX_TEXT_LENGTH} characters.`;
+    }
     if (setting.type === "color" && value !== "" && !isColor(value)) return `${name} must be a color such as #1A1814.`;
     if (setting.type === "image" && value !== "" && !isImageLink(value)) return `${name} needs an https link EasyOrders accepts.`;
+    if (setting.type === "select" && !setting.options.some((option) => option.value === value)) return `${name} must be one of its options.`;
     if (setting.type === "object_array") {
-      if (value.length > MAX_ITEMS) return `${name} can have at most ${MAX_ITEMS} items.`;
+      if (!Array.isArray(value) || value.length > MAX_ITEMS) return `${name} must be a list of at most ${MAX_ITEMS} items.`;
       for (const item of value) {
         const problem = problemOf(setting.fields, item);
         if (problem) return `${name}: ${problem}`;
@@ -437,6 +451,7 @@ function settingFields(settings, values, row, index) {
         return field("eo-select", setting.description, values[setting.name], set, {}, options);
       }
       case "object_array":
+        if (!Array.isArray(values[setting.name])) values[setting.name] = []; // not a list: empty, as valuesOf makes it
         return listFields(setting, values[setting.name], row, index);
     }
     throw new Error(`Unknown setting type: ${setting.type}`);

@@ -257,6 +257,6 @@ Merchants' events go to the published version's `webhooks.url`, with its topics.
 - Serve the app over `https`, and set `APP_URL` to its address. Behind a proxy, pass the Host header through (nginx: `proxy_set_header Host $host;`): `/install` checks that it was opened at `APP_URL`.
 - After you rotate the client secret, put the new one in `.env` at once (`EASYORDERS_CLIENT_SECRET`), and the old one in `EASYORDERS_PREVIOUS_CLIENT_SECRET` for about 10 minutes, so what was signed just before the rotation still passes. If the secret leaked, do not keep the old one at all.
 - Limit how often each store and each address may call your `/storefront` routes.
-- Ship `public/` next to `dist/`: the builder's script and stylesheet are there.
+- Ship `public/` and `sections/` next to `dist/`: the builder's script and stylesheet are in `public/`, and the sections' templates in `sections/`.
 - Run it with `NODE_ENV=production`: then only the production and testing dashboards may show the page in a frame.
 - The page's address carries a session token for 60 seconds: keep query strings out of your proxy's access logs.

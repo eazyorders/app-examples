@@ -4,8 +4,8 @@ import type { Config } from "./config.js";
 import { escape, page } from "./html.js";
 import type { InstallStore } from "./installs.js";
 import { landingApi } from "./landing-api.js";
-import { SECTIONS } from "./sections.js";
 import type { ManagedInstaller } from "./managed-install.js";
+import { SECTIONS } from "./sections.js";
 import {
   callerStore,
   checkCaller,

@@ -75,6 +75,10 @@ test("a section the app made is a section row, with the dashboard's values; any 
   assert.equal(row.key, "faq");
   // The values the dashboard saved, and a setting it has none for at its default.
   assert.deepEqual(JSON.parse(JSON.stringify(row.values)), { ...SECTIONS.faq.section_data, title: "Questions?", faqs: [{ q: "Returns?", a: "14 days." }] });
+  // A list's item gets a field it has none for at its default, and a list that is not one is empty.
+  const filled = builder.run(`rowOf(${JSON.stringify(faqSection({ faqs: [{ q: "Returns?" }] }))}).values.faqs`);
+  assert.deepEqual(JSON.parse(JSON.stringify(filled)), [{ q: "Returns?", a: "" }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(builder.run(`rowOf(${JSON.stringify(faqSection({ faqs: "none" }))}).values.faqs`))), []);
 
   const other = { type: "custom-landing-section", data: { section_customization: { template: "<p>{{ section_data.text }}</p>", section_data: {} } } };
   assert.equal(kindOf(builder, other), "kept");
@@ -212,4 +216,41 @@ test("a value the server would refuse stops the save, and says why", async () =>
   await settle();
   assert.equal(builder.calls.some((call) => call.body !== undefined), false);
   assert.equal(builder.elements.get("status")!.textContent, 'Section 1: "Background" must be a color such as #1A1814.');
+});
+
+test("a list item added and removed is saved with the section's values", async () => {
+  const builder = await openWith("under");
+  builder.run(`add("faq");`);
+  // Keeps the buttons the page makes, by their label, to click them.
+  builder.run(`
+    var made = [];
+    const makeButton = button;
+    button = (label, onClick, attributes = {}) => {
+      made.push({ name: label || attributes.accessibilityLabel, onClick });
+      return makeButton(label, onClick, attributes);
+    };
+  `);
+  const click = (name: string) => builder.run(`made = []; rowFields(state.rows[0], 0); made.find((b) => b.name === ${JSON.stringify(name)}).onClick();`);
+  click("Add an item");
+  builder.run(`state.rows[0].values.faqs[3].q = "Colors?"; state.rows[0].values.faqs[3].a = "Black and white.";`);
+  click("Remove item 1");
+  fire(builder.elements.get("save")!, "click");
+  await settle();
+  const [sent] = JSON.parse(saved(builder).body!).features;
+  assert.deepEqual(sent.section_data.faqs, [...(SECTIONS.faq.section_data.faqs as object[]).slice(1), { q: "Colors?", a: "Black and white." }]);
+});
+
+test("colors the dashboard saved, in capitals or with alpha, are read back and saved again", async () => {
+  const builder = loadBuilder();
+  const values = { ...SECTIONS.faq.section_data, bg_color: "#F7F5F2CC", text_color: "#1A1814" };
+  builder.run(`openProduct("a")`);
+  await settle();
+  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [faqSection(values)], product_bytes: 1000, shows: "under" });
+  await settle();
+  builder.run(`state.rows[0].values.title = "More questions"; edited(state.rows[0]);`);
+  fire(builder.elements.get("save")!, "click");
+  await settle();
+  const [sent] = JSON.parse(saved(builder).body!).features;
+  assert.deepEqual(sent, { section: "faq", section_data: { ...values, title: "More questions" } });
+  assert.equal(builder.elements.get("status")!.textContent, "");
 });

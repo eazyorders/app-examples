@@ -138,10 +138,11 @@ function checkValues(values: unknown, settings: Setting[]): Record<string, unkno
 function checkSetting(setting: Setting, value: unknown): { value: unknown } | string {
   const name = `"${setting.description}"`;
   switch (setting.type) {
-    case "string": {
-      const checked = text(value, MAX_TEXT_LENGTH);
-      return checked === undefined ? `${name} must be text of at most ${MAX_TEXT_LENGTH} characters.` : { value: checked };
-    }
+    // Text with no NUL: the API refuses it.
+    case "string":
+      return typeof value === "string" && value.length <= MAX_TEXT_LENGTH && !value.includes("\u0000")
+        ? { value }
+        : `${name} must be text of at most ${MAX_TEXT_LENGTH} characters.`;
     case "color":
       return value === "" || isColor(value) ? { value } : `${name} must be a color such as #1A1814.`;
     case "image":
@@ -168,14 +169,6 @@ export function isColor(value: unknown): value is string {
     typeof value === "string" &&
     /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$|^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i.test(value)
   );
-}
-
-// Text of at most max characters, with no NUL (the API refuses it).
-// Left out is "".
-function text(value: unknown, max: number): string | undefined {
-  if (value === undefined) return "";
-  if (typeof value !== "string" || value.length > max || value.includes("\u0000")) return undefined;
-  return value;
 }
 
 // An https link the API accepts for an image: at most 2048 bytes; no

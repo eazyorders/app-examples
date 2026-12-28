@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 
 // The sections the builder makes. Each one is a Liquid section
 // (custom-landing-section): a template, the merchant's values
-// (section_data), and the settings the merchant can change (section_schema),
-// in the dashboard's landing builder as in this app. See
+// (section_data), and the settings the merchant can change, here and in the
+// dashboard's landing builder (section_schema). See
 // /api-reference/products/overview#liquid-sections.
 //
 // A section's template is sections/<key>.liquid. Its first line names its

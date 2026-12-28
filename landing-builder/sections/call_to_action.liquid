@@ -10,7 +10,7 @@
 .lb-cta__buy{display:inline-flex;align-items:center;justify-content:center;inline-size:100%;max-inline-size:360px;min-block-size:56px;padding:0 40px;border:0;border-radius:999px;background:var(--lb-text);color:var(--lb-bg);font:inherit;font-size:1.125rem;font-weight:700;cursor:pointer;box-shadow:0 12px 24px -12px rgba(0,0,0,.5);transition:transform .15s}
 .lb-cta__buy:hover{transform:translateY(-2px)}
 </style>
-<section class="lb-cta" style="--lb-bg:{{ section_data.bg_color | default: "rgb(var(--color-primary,26,24,20))" }};--lb-text:{{ section_data.text_color | default: "rgb(var(--color-a11y,255,255,255))" }};">
+<section class="lb-cta" style="--lb-bg:{{ section_data.bg_color | default: "rgb(var(--color-primary,26,24,20))" | split: ";" | first }};--lb-text:{{ section_data.text_color | default: "rgb(var(--color-a11y,255,255,255))" | split: ";" | first }};">
   <div class="lb-cta__box">
     {% if section_data.urgency != blank %}<span class="lb-cta__urgent">{{ section_data.urgency }}</span>{% endif %}
     <h2 class="lb-cta__title">{{ section_data.title | default: product.name }}</h2>

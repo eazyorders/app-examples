@@ -14,10 +14,10 @@
 @media(min-width:640px){.lb-features__grid{grid-template-columns:repeat(2,1fr)}}
 @media(min-width:1024px){.lb-features__grid{grid-template-columns:repeat(4,1fr)}.lb-features__card{flex-direction:column;padding:24px}}
 </style>
-<section class="lb-features" style="--lb-bg:{{ section_data.bg_color | default: "#FFFFFF" }};--lb-text:{{ section_data.text_color | default: "#1A1814" }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color }};--lb-on:#FFF;{% else %}--lb-on:rgb(var(--color-a11y,255,255,255));{% endif %}">
+<section class="lb-features" style="--lb-bg:{{ section_data.bg_color | default: "#FFFFFF" | split: ";" | first }};--lb-text:{{ section_data.text_color | default: "#1A1814" | split: ";" | first }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color | split: ";" | first }};--lb-on:#FFF;{% else %}--lb-on:rgb(var(--color-a11y,255,255,255));{% endif %}">
   <div class="lb-features__in">
     <div class="lb-features__head">
-      <h2 class="lb-features__title">{{ section_data.title }}</h2>
+      {% if section_data.title != blank %}<h2 class="lb-features__title">{{ section_data.title }}</h2>{% endif %}
       {% if section_data.subtitle != blank %}<p class="lb-features__sub">{{ section_data.subtitle }}</p>{% endif %}
     </div>
     <ul class="lb-features__grid">
@@ -35,7 +35,7 @@
             {% endcase %}
           </svg></span>
           <div>
-            <h3 class="lb-features__name">{{ item.title }}</h3>
+            {% if item.title != blank %}<h3 class="lb-features__name">{{ item.title }}</h3>{% endif %}
             {% if item.text != blank %}<p class="lb-features__text">{{ item.text }}</p>{% endif %}
           </div>
         </li>

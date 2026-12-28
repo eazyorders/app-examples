@@ -22,7 +22,7 @@
 {% assign image = section_data.image | default: product.thumb %}
 {% assign on_sale = false %}
 {% if product.sale_price > 0 and product.sale_price < product.price %}{% assign on_sale = true %}{% endif %}
-<section class="lb-hero{% if image == blank %} lb-hero--solo{% endif %}" style="--lb-bg:{{ section_data.bg_color | default: "#FFF8F1" }};--lb-text:{{ section_data.text_color | default: "#1A1814" }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color }};--lb-on:#FFF;{% endif %}">
+<section class="lb-hero{% if image == blank %} lb-hero--solo{% endif %}" style="--lb-bg:{{ section_data.bg_color | default: "#FFF8F1" | split: ";" | first }};--lb-text:{{ section_data.text_color | default: "#1A1814" | split: ";" | first }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color | split: ";" | first }};--lb-on:#FFF;{% endif %}">
   <div class="lb-hero__in">
     {% if image != blank %}
       <figure class="lb-hero__media">

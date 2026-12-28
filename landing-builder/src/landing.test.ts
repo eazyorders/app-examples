@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Liquid } from "liquidjs";
 import { checkLanding, isPlace, jsonBytes, LANDING_CHANGED, LIQUID_SECTION, pageSettingsFor, showsOf, type Section } from "./landing.js";
@@ -43,6 +44,7 @@ test("each value is checked as its setting's type", () => {
   const hero = (values: object) => checkOne({ section: "hero", section_data: { ...SECTIONS.hero.section_data, ...values } });
   assert.deepEqual(hero({ bg_color: "red;background:url(x)" }), refusal('"Background" must be a color such as #1A1814.'));
   assert.ok(hero({ bg_color: "rgba(0, 0, 0, 0.5)", accent_color: "#ABC" }).ok);
+  assert.ok(hero({ bg_color: "#FFF8F1E6", text_color: "#1a1814" }).ok); // as the dashboard's picker saves them
   assert.deepEqual(hero({ image: "http://cdn.example.com/a.jpg" }), refusal(`"Image (empty: the product's image)" needs an https link EasyOrders accepts.`));
   assert.deepEqual(hero({ title: "x".repeat(2001) }), refusal(`"Title (empty: the product's name)" must be text of at most 2000 characters.`));
   assert.deepEqual(hero({ notes: [{ text: "ok", extra: "no" }] }), refusal('"Notes under the button": it has values its settings do not have.'));
@@ -54,12 +56,17 @@ test("each value is checked as its setting's type", () => {
 test("every template parses, and prints the product and the values escaped", async () => {
   const liquid = new Liquid({ outputEscape: "escape", templates: {} });
   const product = { id: "p-1", name: "<script>alert(1)</script>", price: 1200, sale_price: 899, thumb: "https://cdn.example.com/a.jpg" };
+  const spaces = (html: string) => html.replace(/\s+/g, " ").trim();
   for (const [key, { template, section_data }] of Object.entries(SECTIONS)) {
     assert.equal(sectionKeyOf(template), key);
     assert.ok(!/^\s|\n\s/.test(template), `${key}: no line starts with a space, and none is blank`);
     assert.ok(!/\|\s*raw\b/.test(template), key);
-    const html = await liquid.parseAndRender(template, { section_data, product, currency: "EGP", theme_data: {} });
+    const context = { section_data, product, currency: "EGP", theme_data: {} };
+    const html = await liquid.parseAndRender(template, context);
     assert.ok(!html.includes("<script>"), key);
+    // The template saved renders as its file does, but for spaces.
+    const file = readFileSync(new URL(`../sections/${key}.liquid`, import.meta.url), "utf8");
+    assert.equal(spaces(html), spaces(await liquid.parseAndRender(file, context)), `${key}: renders as its file does`);
   }
   assert.equal(sectionKeyOf("{% comment %}landing-builder:nope{% endcomment %}"), undefined);
 });

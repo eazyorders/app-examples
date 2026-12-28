@@ -16,10 +16,10 @@
 .lb-reviews__city{margin:2px 0 0;font-size:.875rem;opacity:.6}
 @media(min-width:768px){.lb-reviews__grid{grid-template-columns:repeat(3,1fr)}}
 </style>
-<section class="lb-reviews" style="--lb-bg:{{ section_data.bg_color | default: "#FFF8F1" }};--lb-text:{{ section_data.text_color | default: "#1A1814" }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color }};--lb-on:#FFF;{% else %}--lb-on:rgb(var(--color-a11y,255,255,255));{% endif %}">
+<section class="lb-reviews" style="--lb-bg:{{ section_data.bg_color | default: "#FFF8F1" | split: ";" | first }};--lb-text:{{ section_data.text_color | default: "#1A1814" | split: ";" | first }};{% if section_data.accent_color != blank %}--lb-accent:{{ section_data.accent_color | split: ";" | first }};--lb-on:#FFF;{% else %}--lb-on:rgb(var(--color-a11y,255,255,255));{% endif %}">
   <div class="lb-reviews__in">
     <div class="lb-reviews__head">
-      <h2 class="lb-reviews__title">{{ section_data.title }}</h2>
+      {% if section_data.title != blank %}<h2 class="lb-reviews__title">{{ section_data.title }}</h2>{% endif %}
       {% if section_data.subtitle != blank %}<p class="lb-reviews__sub">{{ section_data.subtitle }}</p>{% endif %}
     </div>
     <ul class="lb-reviews__grid">
@@ -27,7 +27,7 @@
         {% assign stars = review.rating | default: "5" | plus: 0 %}
         <li class="lb-reviews__card">
           <div class="lb-reviews__stars" aria-label="{{ stars }}/5">{% for i in (1..5) %}{% if i <= stars %}★{% else %}<span>★</span>{% endif %}{% endfor %}</div>
-          <p class="lb-reviews__text">{{ review.text }}</p>
+          {% if review.text != blank %}<p class="lb-reviews__text">{{ review.text }}</p>{% endif %}
           <div class="lb-reviews__who">
             <span class="lb-reviews__avatar" aria-hidden="true">{{ review.name | slice: 0 }}</span>
             <div>

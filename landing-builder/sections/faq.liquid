@@ -10,9 +10,9 @@
 .lb-faq__item[open] .lb-faq__q::after{transform:rotate(45deg)}
 .lb-faq__a{margin:0;padding:0 24px 20px;line-height:1.85;opacity:.8}
 </style>
-<section class="lb-faq" style="--lb-bg:{{ section_data.bg_color | default: "#F7F5F2" }};--lb-text:{{ section_data.text_color | default: "#1A1814" }};">
+<section class="lb-faq" style="--lb-bg:{{ section_data.bg_color | default: "#F7F5F2" | split: ";" | first }};--lb-text:{{ section_data.text_color | default: "#1A1814" | split: ";" | first }};">
   <div class="lb-faq__in">
-    <h2 class="lb-faq__title">{{ section_data.title }}</h2>
+    {% if section_data.title != blank %}<h2 class="lb-faq__title">{{ section_data.title }}</h2>{% endif %}
     {% for faq in section_data.faqs %}
       <details class="lb-faq__item"{% if forloop.first %} open{% endif %}>
         <summary class="lb-faq__q">{{ faq.q }}</summary>

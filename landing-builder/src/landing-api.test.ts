@@ -4,8 +4,8 @@ import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 import { AdminApiError, type AdminApi } from "./admin-api.js";
 import { InstallStore } from "./installs.js";
-import { createServer } from "./server.js";
 import { SECTIONS } from "./sections.js";
+import { createServer } from "./server.js";
 import { SettingsStore } from "./settings.js";
 import { sessionToken, tempFile, testConfig } from "./test-helpers.js";
 
