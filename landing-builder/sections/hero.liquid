@@ -64,7 +64,7 @@
           <span class="lb-hero__now">{{ price }} {{ currency }}</span>
         {% endif %}
       </p>
-      <button type="button" class="lb-hero__buy" data-product-id="{{ product.id }}" onclick="var b=document.querySelector('.form_checkout_btn'),f=b&&b.closest('form');if(f){f.scrollIntoView({behavior:'smooth',block:'start'});var i=f.querySelector('input:not([type=hidden]),select,textarea');if(i)i.focus({preventScroll:true})}else this.dispatchEvent(new CustomEvent('quick-view',{bubbles:true,detail:{productId:this.dataset.productId}}))">{{ section_data.button_text | default: "اطلب الآن" }}</button>
+      <button type="button" class="lb-hero__buy" data-product-id="{{ product.id }}" onclick="this.dispatchEvent(new CustomEvent(&quot;buy-now&quot;,{bubbles:true,detail:{productId:this.dataset.productId}}))">{{ section_data.button_text | default: "اطلب الآن" }}</button>
       {% if section_data.notes.size > 0 %}
         <ul class="lb-hero__notes">
           {% for note in section_data.notes %}{% if note.text != blank %}<li>{{ note.text }}</li>{% endif %}{% endfor %}

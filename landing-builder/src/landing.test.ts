@@ -87,12 +87,19 @@ test("prices show with thousands separators, and their decimals", async () => {
   }
 });
 
-test("a buy button scrolls to the checkout form when the page has one, else opens the quick view", () => {
+// The store runs its own Buy button for `buy-now` on the product's page, and opens the quick view elsewhere.
+// The name is in &quot;: the store gives buttons whose onclick holds 'buy-now' the merchant's Buy colors,
+// and these buttons keep the colors chosen in the builder.
+test("a buy button sends the store's buy-now event with the product's id", () => {
   for (const key of ["hero", "call_to_action"]) {
     const onclick = /onclick="([^"]*)"/.exec(SECTIONS[key].template)![1];
     assert.ok(!onclick.includes("{{"), `${key}: no value printed into onclick`);
-    assert.ok(onclick.includes("document.querySelector('.form_checkout_btn')"), key);
-    assert.ok(onclick.includes("new CustomEvent('quick-view'") && onclick.includes("this.dataset.productId"), key);
+    assert.equal(
+      onclick,
+      "this.dispatchEvent(new CustomEvent(&quot;buy-now&quot;,{bubbles:true,detail:{productId:this.dataset.productId}}))",
+      key
+    );
+    assert.ok(SECTIONS[key].template.includes('data-product-id="{{ product.id }}"'), key);
   }
 });
 
