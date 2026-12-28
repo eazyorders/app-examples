@@ -3,8 +3,11 @@
 An example EasyOrders app: an embedded app that lets the merchant pick a
 product, build its landing from sections (title, description, image, buy
 button, questions, reviews), see a preview and the size left, and save it to
-the product with the Admin API. Sections made in the dashboard that the
-builder cannot edit without losing something stay as they are.
+the product with the Admin API. Next to Save, the merchant picks where the
+store shows the landing: under the product page, or as the product page
+(the product's page settings `show_landing_in_same_page` and
+`is_single_page`). Sections made in the dashboard that the builder cannot
+edit without losing something stay as they are.
 
 The guide that builds it, step by step:
 https://developers-docs.easyorders.ai/guides/product-landing-builder
@@ -62,13 +65,14 @@ npm run build      # dist/, started with npm start
 
 | File | What it does |
 |---|---|
-| `src/landing.ts` | Added. The check of what the page sends, and the size as the API counts it. |
-| `src/landing-api.ts` | Added. The JSON routes the page calls (search products, read and save a landing), and the Admin API's refusals as the page shows them. |
+| `src/landing.ts` | Added. The check of what the page sends (the landing, and where it shows), and the size as the API counts it. |
+| `src/landing-api.ts` | Added. The JSON routes the page calls (search products, read and save a landing and where it shows), and the Admin API's refusals as the page shows them. |
 | `src/settings-page.ts` | Changed. The starter's embedded page, now the builder; it mounts the routes of `landing-api.ts`. |
 | `public/builder.js` | Added. The builder: the product picker, the rows, the preview, the size and the save. Served at `/static/builder.js`. |
 | `public/builder.css` | Added. The page's layout: the sections, and a side column with the size and the preview. Served at `/static/builder.css`. |
 | `src/landing.test.ts` | Added. Tests of the check. |
-| `src/builder.test.ts` | Added. Tests of the page's rows, image links and loads. |
+| `src/landing-api.test.ts` | Added. Tests of the save's page settings: set only when changed, both together. |
+| `src/builder.test.ts` | Added. Tests of the page's rows, image links, loads, and where the landing shows. |
 | `src/settings-page.test.ts` | Changed. Checks the builder's script and the products link. |
 | `eo.app.json` | Changed. `write_products` added to `scopes`, and the deployed app's id and addresses. |
 

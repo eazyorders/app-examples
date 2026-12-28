@@ -4,14 +4,18 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 // A call the page made to its server, answered when the test says.
-type Call = { path: string; answer: (body: unknown) => void };
+type Call = { path: string; body?: string; answer: (body: unknown) => void };
 
 // Runs the page's script (public/builder.js) with a stand-in page: every
-// element takes what it is given, and each call to the server waits in
-// calls until the test answers it. run evaluates code in the script's scope.
+// element takes what it is given, keeps its listeners in on, and each call
+// to the server waits in calls until the test answers it. run evaluates
+// code in the script's scope.
 function loadBuilder() {
   const element = (): Record<string, unknown> => ({
-    addEventListener() {},
+    on: {},
+    addEventListener(this: { on: Record<string, () => void> }, type: string, listener: () => void) {
+      this.on[type] = listener;
+    },
     append() {},
     replaceChildren() {},
     setAttribute() {},
@@ -27,9 +31,9 @@ function loadBuilder() {
       createElement: element,
     },
     location: { search: "" },
-    fetch: (path: string) =>
+    fetch: (path: string, init?: { body?: string }) =>
       new Promise((resolve) => {
-        calls.push({ path, answer: (body) => resolve({ ok: true, json: async () => body }) });
+        calls.push({ path, body: init?.body, answer: (body) => resolve({ ok: true, json: async () => body }) });
       }),
     TextEncoder,
     URLSearchParams,
@@ -45,6 +49,11 @@ function loadBuilder() {
 
 // Lets the page's awaits run.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// A product's page settings, as the server answers them: the landing shows
+// under the product page, or nowhere.
+const under = { is_single_page: false, show_landing_in_same_page: true };
+const neither = { is_single_page: false, show_landing_in_same_page: false };
 
 const kindOf = (builder: ReturnType<typeof loadBuilder>, section: object) => {
   return builder.run(`rowOf(${JSON.stringify(section)}).kind`);
@@ -70,7 +79,7 @@ test("an image link is one the API accepts, or the section is kept", () => {
 
 test("Save stays off while another product loads", async () => {
   const builder = loadBuilder();
-  const landing = { features: [{ id: "s-1", type: "simple", title: "Soft cotton", description: "" }], product_bytes: 1000 };
+  const landing = { features: [{ id: "s-1", type: "simple", title: "Soft cotton", description: "" }], product_bytes: 1000, page_settings: under };
   const save = builder.elements.get("save")!;
 
   builder.run(`openProduct("a")`);
@@ -89,7 +98,7 @@ test("the too-large message counts what still stops the save", async () => {
   const builder = loadBuilder();
   builder.run(`openProduct("a")`);
   await settle();
-  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [], product_bytes: 1000 });
+  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [], product_bytes: 1000, page_settings: under });
   await settle();
 
   // A landing that grew past 50 KB, its body past 50 KB too, but by less.
@@ -99,4 +108,52 @@ test("the too-large message counts what still stops the save", async () => {
   assert.ok(body > 50 * 1024 && landing > body);
   const expected = builder.run(`kbOver(${landing} - MAX_LANDING_BYTES)`);
   assert.equal(builder.elements.get("size-alert")!.textContent, `The landing is ${expected} KB too large to save. Shorten its text, or remove sections.`);
+});
+
+test("a product shown nowhere warns, and the place picked is saved with both page settings", async () => {
+  const builder = loadBuilder();
+  builder.run(`openProduct("a")`);
+  await settle();
+  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [], product_bytes: 1000, page_settings: neither });
+  await settle();
+
+  const shows = builder.elements.get("shows")!;
+  const save = builder.elements.get("save")!;
+  assert.equal(shows.value, "");
+  assert.equal(builder.elements.get("shows-warning")!.hidden, false);
+  assert.equal(save.disabled, true);
+
+  // The merchant picks the single page: a tip, and Save on.
+  shows.value = "is_single_page";
+  (shows.on as Record<string, () => void>).change();
+  assert.equal(builder.elements.get("shows-warning")!.hidden, true);
+  assert.equal(builder.elements.get("shows-tip")!.hidden, false);
+  assert.equal(save.disabled, false);
+
+  (save.on as Record<string, () => void>).click();
+  await settle();
+  const put = builder.calls.find((call) => call.body !== undefined)!;
+  assert.deepEqual(JSON.parse(put.body!).page_settings, { is_single_page: true, show_landing_in_same_page: false });
+  put.answer({ features: [], page_settings: { is_single_page: true, show_landing_in_same_page: false } });
+  await settle();
+  assert.equal(save.disabled, true);
+  assert.equal(builder.elements.get("changes")!.textContent, "No changes to save");
+});
+
+test("a place refused after the landing saved says so, and Save stays on", async () => {
+  const builder = loadBuilder();
+  builder.run(`openProduct("a")`);
+  await settle();
+  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [], product_bytes: 1000, page_settings: neither });
+  await settle();
+
+  const shows = builder.elements.get("shows")!;
+  shows.value = "show_landing_in_same_page";
+  (shows.on as Record<string, () => void>).change();
+  (builder.elements.get("save")!.on as Record<string, () => void>).click();
+  await settle();
+  builder.calls.find((call) => call.body !== undefined)!.answer({ features: [], page_settings: neither, page_settings_error: "Too many changes at once. Try again in a moment." });
+  await settle();
+  assert.equal(builder.elements.get("status")!.textContent, "The landing is saved, but where it shows is not: Too many changes at once. Try again in a moment.");
+  assert.equal(builder.elements.get("save")!.disabled, false);
 });

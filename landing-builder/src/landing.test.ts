@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkLanding, jsonBytes, LANDING_CHANGED } from "./landing.js";
+import { checkLanding, checkPageSettings, jsonBytes, LANDING_CHANGED, pageSettingsOf } from "./landing.js";
 
 // A section made in the dashboard, as the API answers it.
 const story = { id: "3b8d0f21-5c4e-4a2b-9d6f-7e8a9b0c1d22", type: "html", title: "Our story", html: "<p>Made in Cairo.</p>" };
@@ -43,4 +43,13 @@ test("a title keeps no alignment, or a centered one", () => {
 
 test("numbers and flags count as 0 and false", () => {
   assert.equal(jsonBytes({ height: 12345, is_circle: true }), jsonBytes({ height: 0, is_circle: false }));
+});
+
+test("page settings are one place: one of the two on, both sent", () => {
+  const single = { is_single_page: true, show_landing_in_same_page: false };
+  assert.deepEqual(checkPageSettings(single), single);
+  assert.equal(checkPageSettings({ is_single_page: true, show_landing_in_same_page: true }), undefined);
+  assert.equal(checkPageSettings({ is_single_page: true }), undefined);
+  assert.equal(checkPageSettings({ ...single, is_skip_cart: true }), undefined);
+  assert.deepEqual(pageSettingsOf({ is_single_page: true, name: "Classic T-shirt" }), { is_single_page: true, show_landing_in_same_page: false });
 });

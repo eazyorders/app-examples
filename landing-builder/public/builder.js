@@ -23,6 +23,9 @@ const changes = document.getElementById("changes");
 const save = document.getElementById("save");
 const reload = document.getElementById("reload");
 const status = document.getElementById("status");
+const shows = document.getElementById("shows");
+const showsWarning = document.getElementById("shows-warning");
+const showsTip = document.getElementById("shows-tip");
 
 // The product open in the builder, or null before one is picked:
 // - productId: the product's ID;
@@ -33,7 +36,13 @@ const status = document.getElementById("status");
 // - startBytes: the landing's size when it was read or saved: a landing
 //   over its limit can still be saved when it does not grow;
 // - changed: there is something to save;
-// - tooLarge: the API would refuse the landing for its size.
+// - tooLarge: the API would refuse the landing for its size;
+// - pageSettings: the product's page settings, read or saved last:
+//   { is_single_page, show_landing_in_same_page }, where the store shows
+//   the landing;
+// - shows: where the merchant picked it to show: "show_landing_in_same_page"
+//   (under the product page), "is_single_page" (as the product page), or ""
+//   while the product has neither, and the store does not show it.
 let state = null;
 
 // A product's landing is on its way: Save stays off until it is open.
@@ -635,6 +644,27 @@ function render() {
   update();
 }
 
+// The page setting that is on, as the choice next to Save names it: ""
+// for neither. A product with both on (the API no longer takes that)
+// shows as its single page.
+function showsOf(pageSettings) {
+  if (pageSettings.is_single_page) return "is_single_page";
+  return pageSettings.show_landing_in_same_page ? "show_landing_in_same_page" : "";
+}
+
+// The merchant picked another place than the product's page settings.
+function showsChanged() {
+  return state.shows !== showsOf(state.pageSettings);
+}
+
+// The notes under the bar: the store does not show the landing while
+// neither page setting is on, and a single page sells best with the cart
+// skipped.
+function noteShows() {
+  showsWarning.hidden = state.shows !== "";
+  showsTip.hidden = state.shows !== "is_single_page";
+}
+
 // The preview, the size and the Save button: after every change.
 function update() {
   preview.replaceChildren(...state.rows.map(previewOf));
@@ -652,8 +682,10 @@ function update() {
 
   // The body is always limited. The landing's limits refuse it only when it grows.
   state.tooLarge = body > MAX_LANDING_BYTES || (left < 0 && landing > state.startBytes);
-  save.disabled = loading || !state.changed || state.tooLarge;
-  changes.textContent = state.changed ? "Unsaved changes" : "No changes to save";
+  const unsaved = state.changed || showsChanged();
+  save.disabled = loading || !unsaved || state.tooLarge;
+  changes.textContent = unsaved ? "Unsaved changes" : "No changes to save";
+  noteShows();
 
   // Over a limit: a badge on the size, and a message next to Save.
   const over = left < 0;
@@ -698,11 +730,24 @@ async function openProduct(productId) {
     const answer = await callServer("GET", `/api/products/${encodeURIComponent(productId)}/landing`);
     if (run !== openRun) return;
     loading = false;
-    state = { productId, productBytes: answer.product_bytes, readIds: [], rows: [], startBytes: 0, changed: false, tooLarge: false };
+    state = {
+      productId,
+      productBytes: answer.product_bytes,
+      readIds: [],
+      rows: [],
+      startBytes: 0,
+      changed: false,
+      tooLarge: false,
+      pageSettings: answer.page_settings,
+      shows: showsOf(answer.page_settings),
+    };
+    shows.placeholder = "Not shown";
+    shows.value = state.shows;
     show(answer.features);
     picker.value = productId;
     for (const addButton of addButtons) addButton.disabled = false;
     reload.disabled = false;
+    shows.disabled = false;
     say("");
   } catch (err) {
     if (run !== openRun) return;
@@ -740,6 +785,12 @@ picker.addEventListener("change", () => {
   if (picker.value) openProduct(picker.value);
 });
 
+shows.addEventListener("change", () => {
+  if (!state) return;
+  state.shows = shows.value;
+  update();
+});
+
 // Reads the landing again, dropping what was not saved.
 reload.addEventListener("click", () => {
   if (state) openProduct(state.productId);
@@ -773,12 +824,22 @@ save.addEventListener("click", async () => {
   setSaving(true);
   say("");
   try {
-    const answer = await callServer("PUT", `/api/products/${encodeURIComponent(state.productId)}/landing`, {
-      read_ids: state.readIds,
-      features: state.rows.map(toSent),
-    });
+    const body = { read_ids: state.readIds, features: state.rows.map(toSent) };
+    // Where the store shows it, once the merchant picked a place: both page
+    // settings, so the API never finds both on. The server sets them only
+    // when the product has others.
+    if (state.shows !== "") {
+      body.page_settings = {
+        is_single_page: state.shows === "is_single_page",
+        show_landing_in_same_page: state.shows === "show_landing_in_same_page",
+      };
+    }
+    const answer = await callServer("PUT", `/api/products/${encodeURIComponent(state.productId)}/landing`, body);
     toast("Landing saved", "success");
+    if (answer.page_settings) state.pageSettings = answer.page_settings;
     show(answer.features); // the landing as saved, with new section IDs
+    // The place stays as picked, and Save on, to try it again.
+    if (answer.page_settings_error) say(`The landing is saved, but where it shows is not: ${answer.page_settings_error}`);
   } catch (err) {
     say(err.message);
     if (err.code === "features_too_large" || err.code === "product_with_features_too_large") toast(err.message, "critical");
@@ -794,6 +855,7 @@ function setSaving(saving) {
   rowsList.inert = saving;
   picker.disabled = saving;
   reload.disabled = saving;
+  shows.disabled = saving;
   for (const addButton of addButtons) addButton.disabled = saving;
 }
 
