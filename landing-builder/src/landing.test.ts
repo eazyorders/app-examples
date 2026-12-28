@@ -1,44 +1,80 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkLanding, isPlace, jsonBytes, LANDING_CHANGED, pageSettingsFor, showsOf } from "./landing.js";
+import { Liquid } from "liquidjs";
+import { checkLanding, isPlace, jsonBytes, LANDING_CHANGED, LIQUID_SECTION, pageSettingsFor, showsOf, type Section } from "./landing.js";
+import { sectionKeyOf, SECTIONS } from "./sections.js";
 
 // A section made in the dashboard, as the API answers it.
 const story = { id: "3b8d0f21-5c4e-4a2b-9d6f-7e8a9b0c1d22", type: "html", title: "Our story", html: "<p>Made in Cairo.</p>" };
+
+// Checks one section the page sent, on a product with no landing.
+const checkOne = (sent: object) => checkLanding({ read_ids: [], features: [sent] }, []);
+const refusal = (message: string) => ({ ok: false, changed: false, message: `Section 1: ${message}` });
 
 test("a kept section is taken from the product, without its ID", () => {
   const result = checkLanding({ read_ids: [story.id], features: [{ keep: story.id }] }, [story]);
   assert.deepEqual(result, { ok: true, features: [{ type: "html", title: "Our story", html: "<p>Made in Cairo.</p>" }] });
 });
 
-test("a builder section is rebuilt from its checked fields", () => {
-  const sent = { type: "faq", title: "Questions", faqs: [{ q: "Returns?", a: "14 days." }] };
-  assert.deepEqual(checkLanding({ read_ids: [], features: [sent] }, []), { ok: true, features: [sent] });
+test("a builder section is built from the catalog, with the merchant's values", () => {
+  const section_data = { ...SECTIONS.faq.section_data, title: "Questions" };
+  const { template, section_schema } = SECTIONS.faq;
+  assert.deepEqual(checkOne({ section: "faq", section_data }), {
+    ok: true,
+    features: [{ type: LIQUID_SECTION, data: { section_customization: { template, section_data, section_schema } } }],
+  });
+});
+
+test("the page never sends a template, nor a section the catalog does not have", () => {
+  assert.deepEqual(checkOne({ section: "faq", section_data: {}, template: "{{ x | raw }}" }), refusal("it has fields the builder does not make."));
+  assert.deepEqual(checkOne({ section: "constructor", section_data: {} }), refusal("it is not a section the builder makes."));
+  assert.deepEqual(checkOne({ type: "html", html: "<script>alert(1)</script>" }), refusal("it has fields the builder does not make."));
+});
+
+test("a value left out is its default; one the settings do not have is refused", () => {
+  const result = checkOne({ section: "call_to_action", section_data: { title: "Last chance" } });
+  assert.ok(result.ok);
+  const data = result.features[0].data as { section_customization: Section };
+  assert.deepEqual(data.section_customization.section_data, { ...SECTIONS.call_to_action.section_data, title: "Last chance" });
+  assert.deepEqual(checkOne({ section: "faq", section_data: { script: "x" } }), refusal("it has values its settings do not have."));
+});
+
+test("each value is checked as its setting's type", () => {
+  const hero = (values: object) => checkOne({ section: "hero", section_data: { ...SECTIONS.hero.section_data, ...values } });
+  assert.deepEqual(hero({ bg_color: "red;background:url(x)" }), refusal('"Background" must be a color such as #1A1814.'));
+  assert.ok(hero({ bg_color: "rgba(0, 0, 0, 0.5)", accent_color: "#ABC" }).ok);
+  assert.ok(hero({ bg_color: "#FFF8F1E6", text_color: "#1a1814" }).ok); // as the dashboard's picker saves them
+  assert.deepEqual(hero({ image: "http://cdn.example.com/a.jpg" }), refusal(`"Image (empty: the product's image)" needs an https link EasyOrders accepts.`));
+  assert.deepEqual(hero({ title: "x".repeat(2001) }), refusal(`"Title (empty: the product's name)" must be text of at most 2000 characters.`));
+  assert.deepEqual(hero({ notes: [{ text: "ok", extra: "no" }] }), refusal('"Notes under the button": it has values its settings do not have.'));
+  assert.deepEqual(hero({ notes: Array(51).fill({ text: "" }) }), refusal('"Notes under the button" must be a list of at most 50 items.'));
+  const features = checkOne({ section: "features", section_data: { items: [{ icon: "rocket", title: "", text: "" }] } });
+  assert.deepEqual(features, refusal('"Features": "Icon" must be one of its options.'));
+});
+
+test("every template parses, and prints the product and the values escaped", async () => {
+  const liquid = new Liquid({ outputEscape: "escape", templates: {} });
+  const product = { id: "p-1", name: "<script>alert(1)</script>", price: 1200, sale_price: 899, thumb: "https://cdn.example.com/a.jpg" };
+  const spaces = (html: string) => html.replace(/\s+/g, " ").trim();
+  for (const [key, { template, section_data }] of Object.entries(SECTIONS)) {
+    assert.equal(sectionKeyOf(template), key);
+    assert.ok(!/^\s|\n\s/.test(template), `${key}: no line starts with a space, and none is blank`);
+    assert.ok(!/\|\s*raw\b/.test(template), key);
+    const context = { section_data, product, currency: "EGP", theme_data: {} };
+    const html = await liquid.parseAndRender(template, context);
+    assert.ok(!html.includes("<script>"), key);
+    // The template saved renders as its file does, but for spaces.
+    const file = readFileSync(new URL(`../sections/${key}.liquid`, import.meta.url), "utf8");
+    assert.equal(spaces(html), spaces(await liquid.parseAndRender(file, context)), `${key}: renders as its file does`);
+  }
+  assert.equal(sectionKeyOf("{% comment %}landing-builder:nope{% endcomment %}"), undefined);
 });
 
 test("a landing that changed since the page read it is refused", () => {
   const added = { id: "4c9e1a32-6d5f-4b3c-8e7a-8f9b0c1d2e33", type: "faq", title: "New" };
   const result = checkLanding({ read_ids: [story.id], features: [{ keep: story.id }] }, [story, added]);
   assert.deepEqual(result, { ok: false, changed: true, message: LANDING_CHANGED });
-});
-
-test("HTML the builder does not make is refused", () => {
-  const result = checkLanding({ read_ids: [], features: [{ type: "html", html: "<script>alert(1)</script>" }] }, []);
-  assert.deepEqual(result, { ok: false, changed: false, message: "Section 1: its type is not one the builder makes." });
-});
-
-test("an image needs an https link EasyOrders accepts", () => {
-  for (const url of ["http://cdn.example.com/a.jpg", "https://cdn.example.com/a b.jpg", "https://cdn.example.com/a.jpg#top", "https://user@cdn.example.com/a.jpg", "https://exämple.com/a.jpg"]) {
-    const sent = { type: "simple", image: { url, is_full_width: true } };
-    const message = "Section 1: the image needs an https link EasyOrders accepts.";
-    assert.deepEqual(checkLanding({ read_ids: [], features: [sent] }, []), { ok: false, changed: false, message }, url);
-  }
-});
-
-test("a title keeps no alignment, or a centered one", () => {
-  const plain = { type: "simple", title: "Soft cotton", title_align: "" };
-  assert.deepEqual(checkLanding({ read_ids: [], features: [plain] }, []), { ok: true, features: [{ type: "simple", title: "Soft cotton", description: "" }] });
-  const centered = { type: "simple", title: "Soft cotton", title_align: "center" };
-  assert.deepEqual(checkLanding({ read_ids: [], features: [centered] }, []), { ok: true, features: [{ type: "simple", title: "Soft cotton", description: "", title_align: "center" }] });
 });
 
 test("numbers and flags count as 0 and false", () => {

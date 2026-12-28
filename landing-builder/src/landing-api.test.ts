@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 import { AdminApiError, type AdminApi } from "./admin-api.js";
 import { InstallStore } from "./installs.js";
+import { SECTIONS } from "./sections.js";
 import { createServer } from "./server.js";
 import { SettingsStore } from "./settings.js";
 import { sessionToken, tempFile, testConfig } from "./test-helpers.js";
@@ -122,4 +123,13 @@ test("a refused place still answers the saved landing, with why", async () => {
   assert.equal(answer.features[0].id, "4c9e1a32-6d5f-4b3c-8e7a-8f9b0c1d2e33");
   assert.equal(answer.shows, "none");
   assert.equal(answer.shows_error, "Too many changes at once. Try again in a moment.");
+});
+
+test("a section the builder makes is saved as a Liquid section, its template from the catalog", async () => {
+  const res = await saveLanding({ ...kept, features: [{ keep: story.id }, { section: "faq", section_data: SECTIONS.faq.section_data }] });
+  assert.equal(res.status, 200);
+  const put = calls.find((call) => call.method === "PUT")!;
+  const [, built] = (put.body as { features: { type: string; data: { section_customization: { template: string } } }[] }).features;
+  assert.equal(built.type, "custom-landing-section");
+  assert.equal(built.data.section_customization.template, SECTIONS.faq.template);
 });

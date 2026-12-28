@@ -1,15 +1,20 @@
 // The landing builder page's script (src/settings-page.ts serves the page).
-// The merchant picks a product, builds its landing, sees a preview and the
-// size left, and saves. Every call goes to the app's own server, with a
-// session token: the server calls the Admin API.
+// The merchant picks a product, builds its landing from the app's sections,
+// sees the size left, and saves. Every call goes to the app's own server,
+// with a session token: the server calls the Admin API.
 
 // The API's limits, and this app's own (the same as src/landing.ts).
 const MAX_LANDING_BYTES = 50 * 1024;
 const MAX_PRODUCT_WITH_LANDING_BYTES = 100 * 1024;
-const MAX_HEADING_LENGTH = 200;
 const MAX_TEXT_LENGTH = 2000;
-const MAX_BUTTON_TEXT_LENGTH = 60;
 const MAX_ITEMS = 50;
+const LIQUID_SECTION = "custom-landing-section";
+
+// The sections the builder makes (src/sections.ts), by key: each one's
+// name, settings (section_schema), a new section's values (section_data),
+// and template, to count the landing's size. The page reads them from the
+// data block the server puts in it.
+const SECTIONS = JSON.parse(document.getElementById("sections").textContent);
 
 const picker = document.getElementById("product");
 const rowsList = document.getElementById("rows");
@@ -47,35 +52,16 @@ let state = null;
 let loading = false;
 
 // A row is one section, as the builder edits it:
-// { kind, source, dirty, open, ...its fields }
-// - kind: "title", "description", "image", "buy_button", "faq" or
-//   "social_reviews", the sections the builder makes, or "kept" for any
+// { kind, source, dirty, open, key, values }
+// - kind: "section" for a section the builder makes, or "kept" for any
 //   other section, which the builder shows, moves and removes, but never
 //   changes;
 // - source: the section the API answered, or null for a new row;
-// - dirty: the merchant changed its fields since;
-// - open: its fields show. A new row opens; a row the API answered starts
-//   closed, as one line.
-
-// A new row of each kind the builder makes.
-const NEW_ROWS = {
-  title: () => ({ text: "", align: "center" }),
-  description: () => ({ text: "" }),
-  image: () => ({ url: "" }),
-  buy_button: () => ({ text: "Buy now", color: "#111111" }),
-  faq: () => ({ heading: "Questions", items: [{ q: "", a: "" }] }),
-  social_reviews: () => ({ heading: "What customers say", items: [{ author_name: "", review: "" }] }),
-};
-
-const KIND_NAMES = {
-  title: "Title",
-  description: "Description",
-  image: "Image",
-  buy_button: "Buy button",
-  faq: "Questions",
-  social_reviews: "Reviews",
-  kept: "Kept as it is",
-};
+// - dirty: the merchant changed its values since;
+// - open: its settings show. A new row opens; a row the API answered
+//   starts closed, as one line;
+// - key and values: a "section" row's key in SECTIONS, and its values
+//   (section_data), the merchant's changes in the dashboard included.
 
 // The merchant's names of the section types a kept row can have.
 const TYPE_NAMES = {
@@ -85,58 +71,11 @@ const TYPE_NAMES = {
   buy_button: "Buy button",
   advanced: "Rich text",
   html: "HTML",
+  [LIQUID_SECTION]: "Liquid section",
 };
 
 function typeName(type) {
   return Object.hasOwn(TYPE_NAMES, type) ? TYPE_NAMES[type] : "Other";
-}
-
-// The fields of a section that hold its content.
-const CONTENT_FIELDS = ["title", "description", "list", "image", "buy_button", "faqs", "social_reviews", "yt_videos", "html", "advanced_text"];
-
-// The fields of a section that make its look. A section nobody styled has
-// them as EMPTY_SECTION (in the next step) has them.
-const LOOK_FIELDS = [
-  "title_align",
-  "description_align",
-  "title_color",
-  "description_color",
-  "reversed",
-  "vertical",
-  "bg_color",
-  "txt_color",
-  "bg_image",
-  "custom_css",
-  "counter_hours",
-];
-
-function isEmpty(value) {
-  return value === "" || value === null || value === undefined || (Array.isArray(value) && value.length === 0);
-}
-
-// The section has content in the fields named only, and no look of its own.
-// centeredTitle: a centered title is no look of its own either (the title
-// row makes it); a centered heading of questions or reviews is.
-function isPlain(section, fields, centeredTitle = false) {
-  if (!CONTENT_FIELDS.every((field) => fields.includes(field) || isEmpty(section[field]))) return false;
-  const plainLook = LOOK_FIELDS.every((field) => {
-    const value = section[field] ?? EMPTY_SECTION[field];
-    return value === EMPTY_SECTION[field] || (centeredTitle && field === "title_align" && value === "center");
-  });
-  const data = section.data;
-  return plainLook && (data === null || data === undefined || Object.keys(data).length === 0);
-}
-
-function isPlainImage(image) {
-  return image && image.url !== "" && image.is_full_width === true && !image.bg_color && !image.is_circle && !image.border_radius && !image.height;
-}
-
-function fits(text, max) {
-  return typeof text === "string" && text.length <= max;
-}
-
-function fitsItems(items, keys) {
-  return items.length <= MAX_ITEMS && items.every((item) => keys.every((key) => fits(item[key], MAX_TEXT_LENGTH)));
 }
 
 // A link that is there and is not one the API accepts: the dashboard takes
@@ -149,48 +88,48 @@ function hasBadLink(section) {
   return badLink(section.bg_image) || badLink(section.image?.url) || (section.social_reviews ?? []).some((review) => badLink(review.author_image));
 }
 
-// A row for a section the API answered. Only a section the builder could
-// have made, with no look of its own and within the builder's limits,
-// becomes one of its kinds: editing it loses nothing. Any other section is
-// kept as it is.
+// The key of a section the app made, from its template's first line (as
+// sectionKeyOf in src/sections.ts), or undefined for any other section.
+function sectionKeyOf(section) {
+  const template = section.type === LIQUID_SECTION ? section.data?.section_customization?.template : undefined;
+  const key = typeof template === "string" ? /^\{% comment %\}landing-builder:(\w+)\{% endcomment %\}/.exec(template)?.[1] : undefined;
+  return key !== undefined && Object.hasOwn(SECTIONS, key) ? key : undefined;
+}
+
+// A copy of a value made of JSON.
+function copy(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+// A section's values for its settings: the ones saved, the merchant's
+// changes in the dashboard included, and a new setting's default.
+function valuesOf(key, saved) {
+  return valuesFor(SECTIONS[key].section_schema, saved, SECTIONS[key].section_data);
+}
+
+// Values for settings, as the server fills them (checkValues in
+// src/landing.ts): each one saved, else its default. A list's items get
+// theirs from their fields, and a list that is not one is empty. Values
+// the settings do not have are left out.
+function valuesFor(settings, saved, defaults = {}) {
+  const from = typeof saved === "object" && saved !== null ? saved : {};
+  const values = {};
+  for (const setting of settings) {
+    const value = from[setting.name] ?? defaults[setting.name] ?? setting.default ?? (setting.type === "object_array" ? [] : "");
+    values[setting.name] =
+      setting.type === "object_array" ? (Array.isArray(value) ? value : []).map((item) => valuesFor(setting.fields, item)) : copy(value);
+  }
+  return values;
+}
+
+// A row for a section the API answered: a section the app made becomes a
+// "section" row, any other section is kept as it is.
 function rowOf(section) {
   const row = (kind, fields) => ({ kind, source: section, dirty: false, ...fields });
-  const type = section.type || "simple";
   if (hasBadLink(section)) return row("kept", { badLink: true });
-  if (type === "simple" && section.title !== "" && fits(section.title, MAX_HEADING_LENGTH) && isPlain(section, ["title"], true)) {
-    return row("title", { text: section.title, align: section.title_align });
-  }
-  if (type === "simple" && section.description !== "" && fits(section.description, MAX_TEXT_LENGTH) && isPlain(section, ["description"])) {
-    return row("description", { text: section.description });
-  }
-  if (type === "simple" && isPlainImage(section.image) && isPlain(section, ["image"])) {
-    return row("image", { url: section.image.url });
-  }
-  const button = section.buy_button;
-  if (
-    type === "buy_button" &&
-    button &&
-    fits(button.text, MAX_BUTTON_TEXT_LENGTH) &&
-    (button.bg_color === "" || /^#[0-9a-f]{6}$/i.test(button.bg_color)) &&
-    isPlain(section, ["buy_button"])
-  ) {
-    return row("buy_button", { text: button.text, color: button.bg_color || "#000000" });
-  }
-  if (type === "faq" && fits(section.title, MAX_HEADING_LENGTH) && fitsItems(section.faqs, ["q", "a"]) && isPlain(section, ["title", "faqs"])) {
-    return row("faq", { heading: section.title, items: section.faqs.map(({ q, a }) => ({ q, a })) });
-  }
-  const plainReviews = (section.social_reviews ?? []).every((review) => !review.author_image && (review.type || "facebook") === "facebook");
-  if (
-    type === "social_reviews" &&
-    plainReviews &&
-    fits(section.title, MAX_HEADING_LENGTH) &&
-    fitsItems(section.social_reviews, ["author_name", "review"]) &&
-    isPlain(section, ["title", "social_reviews"])
-  ) {
-    const items = section.social_reviews.map(({ author_name, review }) => ({ author_name, review }));
-    return row("social_reviews", { heading: section.title, items });
-  }
-  return row("kept", {});
+  const key = sectionKeyOf(section);
+  if (key === undefined) return row("kept", {});
+  return row("section", { key, values: valuesOf(key, section.data.section_customization.section_data) });
 }
 
 function withoutId(section) {
@@ -203,30 +142,44 @@ function withoutId(section) {
 // merchant did not change is its section as it was.
 function toSection(row) {
   if (!row.dirty && row.source) return withoutId(row.source);
-  switch (row.kind) {
-    case "title": {
-      const section = { type: "simple", title: row.text, description: "" };
-      if (row.align === "center") section.title_align = "center";
-      return section;
-    }
-    case "description":
-      return { type: "simple", title: "", description: row.text };
-    case "image":
-      return { type: "simple", title: "", description: "", image: { url: row.url.trim(), is_full_width: true } };
-    case "buy_button":
-      return { type: "buy_button", buy_button: { text: row.text, bg_color: row.color } };
-    case "faq":
-      return { type: "faq", title: row.heading, faqs: row.items.map(({ q, a }) => ({ q, a })) };
-    case "social_reviews":
-      return { type: "social_reviews", title: row.heading, social_reviews: row.items.map(({ author_name, review }) => ({ author_name, review })) };
-  }
-  throw new Error(`Unknown row: ${row.kind}`);
+  const { template, section_schema } = SECTIONS[row.key];
+  return { type: LIQUID_SECTION, data: { section_customization: { template, section_data: row.values, section_schema } } };
 }
 
 // What the page sends for a row: a row the merchant did not change only
-// names its section, which the server takes from the product.
+// names its section, which the server takes from the product; a changed
+// one names its key and sends its values, never a template.
 function toSent(row) {
-  return !row.dirty && row.source ? { keep: row.source.id } : toSection(row);
+  return !row.dirty && row.source ? { keep: row.source.id } : { section: row.key, section_data: row.values };
+}
+
+// What is wrong with a row's values, in the server's words (checkSetting
+// in src/landing.ts), or "" when nothing is.
+function problemOf(settings, values) {
+  for (const setting of settings) {
+    const value = values[setting.name];
+    const name = `"${setting.description}"`;
+    if (setting.type === "string" && !(typeof value === "string" && value.length <= MAX_TEXT_LENGTH && !value.includes("\u0000"))) {
+      return `${name} must be text of at most ${MAX_TEXT_LENGTH} characters.`;
+    }
+    if (setting.type === "color" && value !== "" && !isColor(value)) return `${name} must be a color such as #1A1814.`;
+    if (setting.type === "image" && value !== "" && !isImageLink(value)) return `${name} needs an https link EasyOrders accepts.`;
+    if (setting.type === "select" && !setting.options.some((option) => option.value === value)) return `${name} must be one of its options.`;
+    if (setting.type === "object_array") {
+      if (!Array.isArray(value) || value.length > MAX_ITEMS) return `${name} must be a list of at most ${MAX_ITEMS} items.`;
+      for (const item of value) {
+        const problem = problemOf(setting.fields, item);
+        if (problem) return `${name}: ${problem}`;
+      }
+    }
+  }
+  return "";
+}
+
+// A color as the dashboard's color picker takes it, as src/landing.ts
+// checks it (isColor).
+function isColor(value) {
+  return typeof value === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$|^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i.test(value);
 }
 
 // A section as the API shows it, every field included: the shape the API
@@ -367,9 +320,9 @@ function iconButton(icon, label, onClick, attributes = {}) {
 }
 
 // A field that writes its value into the row as the merchant types. A text
-// area grows with its text.
-function field(tag, label, value, onInput, attributes = {}) {
-  const element = el(tag, { label, ...attributes });
+// area grows with its text. children: a select's options.
+function field(tag, label, value, onInput, attributes = {}, children = []) {
+  const element = el(tag, { label, ...attributes }, ...children);
   element.value = value;
   const write = () => onInput(element.value);
   element.addEventListener("input", write);
@@ -390,11 +343,6 @@ const MAX_LINES = 12;
 function linesOf(text, min) {
   const lines = text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(Array.from(line).length / CHARS_PER_LINE)), 0);
   return Math.min(MAX_LINES, Math.max(min, lines));
-}
-
-// "1 question", "3 questions".
-function count(n, one, many) {
-  return `${n} ${n === 1 ? one : many}`;
 }
 
 // A text on one line, cut to max characters.
@@ -441,7 +389,8 @@ function restructured() {
 // (data-row, data-action), so render() can give it the focus back.
 function rowEditor(row, index) {
   const focusKey = (action) => ({ "data-row": index, "data-action": action });
-  const toggle = button(KIND_NAMES[row.kind], () => {
+  const name = row.kind === "section" ? SECTIONS[row.key].name : "Kept as it is";
+  const toggle = button(name, () => {
     row.open = !row.open;
     refocus = { row: index, action: "toggle" };
     render();
@@ -458,105 +407,90 @@ function rowEditor(row, index) {
     iconButton("delete-02", "Remove", () => remove(index), { tone: "critical", ...focusKey("remove") })
   );
   const header = el("eo-stack", { direction: "inline", gap: "small", justifyContent: "space-between", alignItems: "center" }, label, actions);
-  const fields = row.open ? rowFields(row) : [];
+  const fields = row.open ? rowFields(row, index) : [];
   return el("eo-box", { padding: "small", border: "base", borderRadius: "base" }, el("eo-stack", { gap: "small" }, header, ...fields));
 }
 
-// One line of what a closed row holds.
+// One line of what a closed row holds: its title, or its first text.
 function summaryOf(row) {
-  switch (row.kind) {
-    case "title":
-    case "description":
-      return short(row.text) || "Empty";
-    case "image":
-      return short(row.url) || "No link yet";
-    case "buy_button":
-      return short(row.text) || "Buy now";
-    case "faq":
-      return [short(row.heading, 40), count(row.items.length, "question", "questions")].filter(Boolean).join(" · ");
-    case "social_reviews":
-      return [short(row.heading, 40), count(row.items.length, "review", "reviews")].filter(Boolean).join(" · ");
+  if (row.kind === "section") {
+    const texts = SECTIONS[row.key].section_schema.filter((setting) => setting.type === "string").map((setting) => row.values[setting.name]);
+    return short(row.values.title || texts.find((text) => text !== "") || "");
   }
   const title = row.source.title ? `: ${row.source.title}` : "";
   return short(`${typeName(row.source.type)}${title}`);
 }
 
-function rowFields(row) {
-  const set = (key) => (value) => {
-    row[key] = value;
-    edited(row);
-  };
-  switch (row.kind) {
-    case "title":
-      return [field("eo-text-field", "Title", row.text, set("text"), { maxLength: MAX_HEADING_LENGTH })];
-    case "description":
-      return [field("eo-text-area", "Text", row.text, set("text"), { rows: 3, maxLength: MAX_TEXT_LENGTH })];
-    case "image":
-      return [field("eo-url-field", "Image address", row.url, set("url"), { details: "The picture's https link." })];
-    case "buy_button":
-      return [
-        field("eo-text-field", "Button text", row.text, set("text"), { maxLength: MAX_BUTTON_TEXT_LENGTH }),
-        field("eo-color-field", "Button color", row.color, set("color")),
-      ];
-    case "faq":
-      return itemFields(row, "Question", [
-        ["q", "eo-text-field", "Question"],
-        ["a", "eo-text-area", "Answer"],
-      ], { q: "", a: "" });
-    case "social_reviews":
-      return itemFields(row, "Review", [
-        ["author_name", "eo-text-field", "Customer's name"],
-        ["review", "eo-text-area", "Review"],
-      ], { author_name: "", review: "" });
-    case "kept": {
-      const title = row.source.title ? `: ${row.source.title}` : "";
-      const fields = [el("eo-paragraph", { color: "subdued" }, `${typeName(row.source.type)} section${title}. The builder keeps it as it is: change it in the dashboard's landing builder.`)];
-      if (row.badLink) {
-        fields.push(el("eo-paragraph", { tone: "critical" }, "Its image link is not an https link EasyOrders accepts, so EasyOrders will refuse the landing. Fix it in the dashboard, or remove the section."));
-      }
-      return fields;
-    }
+function rowFields(row, index) {
+  if (row.kind === "section") return settingFields(SECTIONS[row.key].section_schema, row.values, row, index);
+  const title = row.source.title ? `: ${row.source.title}` : "";
+  const fields = [el("eo-paragraph", { color: "subdued" }, `${typeName(row.source.type)} section${title}. The builder keeps it as it is: change it in the dashboard's landing builder.`)];
+  if (row.badLink) {
+    fields.push(el("eo-paragraph", { tone: "critical" }, "Its image link is not an https link EasyOrders accepts, so EasyOrders will refuse the landing. Fix it in the dashboard, or remove the section."));
   }
-  return [];
-}
-
-// The heading and the items of a questions or reviews row: each item in a
-// box of its own, its Remove button next to its name.
-function itemFields(row, itemName, inputs, empty) {
-  const rowIndex = state.rows.indexOf(row);
-  const fields = [field("eo-text-field", "Heading", row.heading, (value) => {
-    row.heading = value;
-    edited(row);
-  }, { maxLength: MAX_HEADING_LENGTH })];
-  row.items.forEach((item, i) => {
-    const removeItem = iconButton("delete-02", `Remove ${itemName.toLowerCase()} ${i + 1}`, () => {
-      row.items.splice(i, 1);
-      row.dirty = true;
-      refocus = { row: rowIndex, action: "add-item" };
-      restructured();
-    }, { tone: "critical" });
-    const name = el("eo-stack", { direction: "inline", gap: "small-200", alignItems: "center" }, el("eo-text", { type: "strong" }, `${itemName} ${i + 1}`), removeItem);
-    const inputsOfItem = inputs.map(([key, tag, label]) =>
-      field(tag, label, item[key], (value) => {
-        item[key] = value;
-        edited(row);
-      }, { maxLength: MAX_TEXT_LENGTH })
-    );
-    fields.push(el("eo-box", { padding: "small", background: "subdued", borderRadius: "base" }, el("eo-stack", { gap: "small" }, name, ...inputsOfItem)));
-  });
-  const addItem = button(`Add a ${itemName.toLowerCase()}`, () => {
-    row.items.push({ ...empty });
-    row.dirty = true;
-    refocus = { row: rowIndex, action: "add-item" };
-    restructured();
-  }, { icon: "plus-sign", disabled: row.items.length >= MAX_ITEMS, "data-row": rowIndex, "data-action": "add-item" });
-  fields.push(el("eo-stack", { direction: "inline" }, addItem)); // keeps the button at its own width
   return fields;
 }
 
+// A form for settings (a section's, or a list item's), generated from them:
+// each field writes its value into values as the merchant types.
+function settingFields(settings, values, row, index) {
+  return settings.map((setting) => {
+    const set = (value) => {
+      values[setting.name] = value;
+      edited(row);
+    };
+    switch (setting.type) {
+      case "string":
+        return field("eo-text-area", setting.description, values[setting.name], set, { rows: 1, maxLength: MAX_TEXT_LENGTH });
+      case "color":
+        return field("eo-color-field", setting.description, values[setting.name], set);
+      case "image":
+        return field("eo-url-field", setting.description, values[setting.name], (value) => set(value.trim()), { details: "The picture's https link." });
+      case "select": {
+        const options = setting.options.map(({ label, value }) => el("eo-option", { value }, label));
+        return field("eo-select", setting.description, values[setting.name], set, {}, options);
+      }
+      case "object_array":
+        if (!Array.isArray(values[setting.name])) values[setting.name] = []; // not a list: empty, as valuesOf makes it
+        return listFields(setting, values[setting.name], row, index);
+    }
+    throw new Error(`Unknown setting type: ${setting.type}`);
+  });
+}
+
+// A list's items, each in a box of its own with its Remove button, and a
+// button to add one.
+function listFields(setting, items, row, index) {
+  const action = `add-${setting.name}`;
+  const restructure = () => {
+    row.dirty = true;
+    refocus = { row: index, action };
+    restructured();
+  };
+  const boxes = items.map((item, i) => {
+    const removeItem = iconButton("delete-02", `Remove item ${i + 1}`, () => {
+      items.splice(i, 1);
+      restructure();
+    }, { tone: "critical" });
+    const name = el("eo-stack", { direction: "inline", gap: "small-200", alignItems: "center" }, el("eo-text", { type: "strong" }, `Item ${i + 1}`), removeItem);
+    return el("eo-box", { padding: "small", background: "subdued", borderRadius: "base" }, el("eo-stack", { gap: "small" }, name, ...settingFields(setting.fields, item, row, index)));
+  });
+  const addItem = button("Add an item", () => {
+    items.push(Object.fromEntries(setting.fields.map((field) => [field.name, field.default ?? ""])));
+    restructure();
+  }, { icon: "plus-sign", disabled: items.length >= MAX_ITEMS, "data-row": index, "data-action": action });
+  return el(
+    "eo-stack",
+    { gap: "small" },
+    el("eo-text", { type: "strong" }, setting.description),
+    ...boxes,
+    el("eo-stack", { direction: "inline" }, addItem) // keeps the button at its own width
+  );
+}
+
 // The focus goes to the new row.
-function add(kind) {
-  state.rows.push({ kind, source: null, dirty: true, open: true, ...NEW_ROWS[kind]() });
+function add(key) {
+  state.rows.push({ kind: "section", key, values: copy(SECTIONS[key].section_data), source: null, dirty: true, open: true });
   refocus = { row: state.rows.length - 1, action: "toggle" };
   restructured();
 }
@@ -580,37 +514,11 @@ function remove(index) {
   restructured();
 }
 
-// A plain preview of the order and the text. The storefront draws the
-// sections in the store's theme.
+// The order of the sections, each as a card with its name and its title.
+// The storefront draws them, with the product: open the product in the
+// store to see them.
 function previewOf(row) {
-  switch (row.kind) {
-    case "title": {
-      const heading = el("eo-heading", { fontSize: "large-300" }, row.text);
-      return row.align === "center" ? el("eo-stack", { alignItems: "center" }, heading) : heading;
-    }
-    case "description":
-      return el("eo-paragraph", {}, row.text);
-    case "image":
-      return isImageLink(row.url.trim()) ? el("eo-image", { src: row.url.trim(), alt: "" }) : placeholder("Image", "Add its https link.");
-    case "buy_button":
-      return el("eo-button", { variant: "primary" }, row.text || "Buy now");
-    case "faq":
-      return el(
-        "eo-stack",
-        { gap: "small" },
-        el("eo-heading", { fontSize: "large-100" }, row.heading),
-        ...row.items.flatMap(({ q, a }) => [el("eo-text", { type: "strong" }, q), el("eo-paragraph", {}, a)])
-      );
-    case "social_reviews":
-      return el(
-        "eo-stack",
-        { gap: "small" },
-        el("eo-heading", { fontSize: "large-100" }, row.heading),
-        ...row.items.map(({ author_name, review }) =>
-          el("eo-box", { padding: "small", border: "base", borderRadius: "base" }, el("eo-text", { type: "strong" }, author_name), el("eo-paragraph", {}, review))
-        )
-      );
-  }
+  if (row.kind === "section") return placeholder(SECTIONS[row.key].name, summaryOf(row) || "No text yet.");
   return placeholder(`${typeName(row.source.type)} section`, row.source.title || "Kept as it is.");
 }
 
@@ -784,7 +692,7 @@ reload.addEventListener("click", () => {
 });
 
 for (const addButton of addButtons) {
-  addButton.addEventListener("click", () => add(addButton.dataset.kind));
+  addButton.addEventListener("click", () => add(addButton.dataset.section));
 }
 
 save.addEventListener("click", async () => {
@@ -795,18 +703,13 @@ save.addEventListener("click", async () => {
     say(`Section ${badRow + 1} has an image link that is not an https link EasyOrders accepts. Fix it in the dashboard's landing builder, or remove the section.`);
     return;
   }
-  const changedRows = state.rows.filter((row) => row.dirty);
-  if (changedRows.some((row) => (row.kind === "title" || row.kind === "description") && row.text.trim() === "")) {
-    say("Some sections are empty. Fill them in, or remove them.");
-    return;
-  }
-  if (changedRows.some((row) => row.kind === "image" && !isImageLink(row.url.trim()))) {
-    say("An image has no https link EasyOrders accepts. Fix its link, or remove the image.");
-    return;
-  }
-  if (changedRows.some((row) => row.kind === "buy_button" && !/^#[0-9a-f]{6}$/i.test(row.color))) {
-    say("The button color is not a color. Pick one such as #111111.");
-    return;
+  // A changed section's values, checked as the server checks them.
+  for (const [index, row] of state.rows.entries()) {
+    const problem = row.dirty ? problemOf(SECTIONS[row.key].section_schema, row.values) : "";
+    if (problem) {
+      say(`Section ${index + 1}: ${problem}`);
+      return;
+    }
   }
   setSaving(true);
   say("");

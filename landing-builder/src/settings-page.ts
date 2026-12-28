@@ -5,6 +5,7 @@ import { escape, page } from "./html.js";
 import type { InstallStore } from "./installs.js";
 import { landingApi } from "./landing-api.js";
 import type { ManagedInstaller } from "./managed-install.js";
+import { SECTIONS } from "./sections.js";
 import {
   callerStore,
   checkCaller,
@@ -58,8 +59,6 @@ function pagePolicy(origins: string[]): string {
     "default-src 'none'",
     `script-src 'self' ${UI_KIT_URL}`,
     `connect-src 'self' ${UI_KIT_FILES}`,
-    // The landing's images, for the builder's preview.
-    "img-src https:",
     // The builder's own stylesheet, public/builder.css.
     "style-src 'self'",
     `font-src ${UI_KIT_FILES}`,
@@ -239,6 +238,7 @@ function settingsHtml(storeName: string): string {
     <link rel="stylesheet" href="/static/builder.css">
     <script src="${UI_KIT_URL}"></script>
     <script src="/static/builder.js" defer></script>
+    <script type="application/json" id="sections">${sectionsJson()}</script>
   </head>
   <body>
     <eo-page heading="Landing builder" inlineSize="large">
@@ -274,12 +274,9 @@ function settingsHtml(storeName: string): string {
             <eo-stack gap="base">
               <eo-stack id="rows" gap="small" hidden></eo-stack>
               <eo-stack id="add" direction="inline" gap="small">
-                <eo-button data-kind="title" icon="plus-sign" disabled>Title</eo-button>
-                <eo-button data-kind="description" icon="plus-sign" disabled>Description</eo-button>
-                <eo-button data-kind="image" icon="plus-sign" disabled>Image</eo-button>
-                <eo-button data-kind="buy_button" icon="plus-sign" disabled>Buy button</eo-button>
-                <eo-button data-kind="faq" icon="plus-sign" disabled>Questions</eo-button>
-                <eo-button data-kind="social_reviews" icon="plus-sign" disabled>Reviews</eo-button>
+${Object.entries(SECTIONS)
+  .map(([key, { name }]) => `                <eo-button data-section="${escape(key)}" icon="plus-sign" disabled>${escape(name)}</eo-button>`)
+  .join("\n")}
               </eo-stack>
             </eo-stack>
           </eo-section>
@@ -305,4 +302,12 @@ function settingsHtml(storeName: string): string {
   </body>
 </html>
 `;
+}
+
+// The catalog, for the page's script: the forms of its settings, a new
+// section's values, and the templates, to count the landing's size. A data
+// block, not a script: the page's policy runs no inline script. "<" is
+// written as \u003c, so no text in it can end the block.
+function sectionsJson(): string {
+  return JSON.stringify(SECTIONS).replaceAll("<", "\\u003c");
 }

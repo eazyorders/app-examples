@@ -16,10 +16,12 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist ./dist
-# The server reads eo.app.json (scopes and paths) from its working folder
-# and serves public/ next to dist/.
+# The server reads eo.app.json (scopes and paths) from its working folder,
+# serves public/ next to dist/, and reads its sections' templates from
+# sections/.
 COPY eo.app.json ./
 COPY public ./public
+COPY sections ./sections
 # The stores' tokens and settings: .data/ in the working folder.
 RUN mkdir -p /app/.data && chown node:node /app/.data
 USER node

@@ -1,20 +1,23 @@
 # Product landing builder
 
 An example EasyOrders app: an embedded app that lets the merchant pick a
-product, build its landing from sections (title, description, image, buy
-button, questions, reviews), see a preview and the size left, and save it to
-the product with the Admin API. Next to Save, the merchant picks where the
-store shows the landing: under the product page, or as the product page
-(the product's page settings `show_landing_in_same_page` and
-`is_single_page`). Sections made in the dashboard that the builder cannot
-edit without losing something stay as they are.
+product, build its landing from the app's own sections (hero, features,
+image and text, testimonials, questions, call to action), change each
+section's settings, see the size left, and save it to the product with the
+Admin API. Each section is a Liquid section (`custom-landing-section`): a
+template from `sections/`, the merchant's values, and the settings the
+merchant can also change in the dashboard's landing builder. Next to Save,
+the merchant picks where the store shows the landing: under the product
+page, or as the product page (the product's page settings
+`show_landing_in_same_page` and `is_single_page`). Sections the app did not
+make stay as they are.
 
 The guide that builds it, step by step:
 https://developers-docs.easyorders.ai/guides/product-landing-builder
 
 It is the starter of `easyorders app create` with the guide applied, and
-nothing else: the code under `src/` and `public/` is the code the guide
-shows.
+nothing else: the code under `src/`, `public/` and `sections/` is the code
+the guide shows.
 
 ## Run it
 
@@ -65,16 +68,20 @@ npm run build      # dist/, started with npm start
 
 | File | What it does |
 |---|---|
-| `src/landing.ts` | Added. The check of what the page sends (the landing, and where it shows), and the size as the API counts it. |
+| `sections/*.liquid` | Added. The sections' templates: hero, features, image and text, testimonials, questions, call to action. |
+| `src/sections.ts` | Added. The catalog: each section's name, template (read from `sections/`, without the spaces that start its lines, nor its blank lines), settings (`section_schema`) and a new section's values (`section_data`). |
+| `src/landing.ts` | Added. The check of what the page sends (the sections, their values, and where the landing shows), the sections built from the catalog, and the size as the API counts it. |
 | `src/landing-api.ts` | Added. The JSON routes the page calls (search products, read and save a landing and where it shows), and the Admin API's refusals as the page shows them. |
-| `src/settings-page.ts` | Changed. The starter's embedded page, now the builder; it mounts the routes of `landing-api.ts`. |
-| `public/builder.js` | Added. The builder: the product picker, the rows, the preview, the size, where the landing shows, and the save. Served at `/static/builder.js`. |
+| `src/settings-page.ts` | Changed. The starter's embedded page, now the builder, with the catalog in a data block; it mounts the routes of `landing-api.ts`. |
+| `public/builder.js` | Added. The builder: the product picker, the rows and their settings' forms, the preview, the size, where the landing shows, and the save. Served at `/static/builder.js`. |
 | `public/builder.css` | Added. The page's layout: the sections, and a side column with the size and the preview. Served at `/static/builder.css`. |
-| `src/landing.test.ts` | Added. Tests of the check. |
-| `src/landing-api.test.ts` | Added. Tests of the save's place: set only when the page sends one, with both page settings. |
-| `src/builder.test.ts` | Added. Tests of the page's rows, image links, loads, and where the landing shows. |
+| `src/landing.test.ts` | Added. Tests of the check, and of the templates: each parses and prints escaped. |
+| `src/landing-api.test.ts` | Added. Tests of the save: a section built from the catalog, and the place set only when the page sends one, with both page settings. |
+| `src/builder.test.ts` | Added. Tests of the page's rows, the dashboard's values read back, image links, loads, the checks before a save, and where the landing shows. |
 | `src/settings-page.test.ts` | Changed. Checks the builder's script and the products link. |
 | `eo.app.json` | Changed. `write_products` added to `scopes`, and the deployed app's id and addresses. |
+| `package.json` | Changed. `liquidjs`, to check that each template parses before a save, as the storefront parses it. |
+| `Dockerfile` | Changed. Copies `sections/` into the image. |
 
 `/api/settings`, `src/settings.ts` and `public/settings.js` are the
 starter's, left in place and unused by the page.
@@ -201,7 +208,7 @@ The session token is a JWT the dashboard signs with the client secret (HS256), v
 The page's headers:
 
 - `Content-Security-Policy` with `frame-ancestors https://app.easy-orders.net https://app.easyorders.ai https://app.easyorders.dev`: only the merchant dashboards (production's two and testing's) may show it in a frame. While `NODE_ENV` is not `production`, the dashboard run on your computer, `https://seller.easyorders.localhost`, may too.
-- The same policy lets the page run its own scripts and the UI kit's one file, read the kit's fonts and icons from jsDelivr, load its own stylesheet (`style-src 'self'`), and show `https` images (`img-src https:`, for the landing's preview). No inline script: put yours in `public/`, served at `/static`.
+- The same policy lets the page run its own scripts and the UI kit's one file, read the kit's fonts and icons from jsDelivr, and load its own stylesheet (`style-src 'self'`). It shows no images: the preview draws the sections as cards, without them. No inline script: put yours in `public/`, served at `/static`.
 - `Referrer-Policy: no-referrer` and `Cache-Control: no-store`: the address carries the token.
 
 `@1` in the kit's URL is always the newest 1.x. To run one exact version, pin it with its `integrity` hash (the kit's README says how): change `UI_KIT_URL` in `src/settings-page.ts`, which the page and the policy both use, and add the hash to the page's `<script>` with `crossorigin="anonymous"`.
@@ -250,6 +257,6 @@ Merchants' events go to the published version's `webhooks.url`, with its topics.
 - Serve the app over `https`, and set `APP_URL` to its address. Behind a proxy, pass the Host header through (nginx: `proxy_set_header Host $host;`): `/install` checks that it was opened at `APP_URL`.
 - After you rotate the client secret, put the new one in `.env` at once (`EASYORDERS_CLIENT_SECRET`), and the old one in `EASYORDERS_PREVIOUS_CLIENT_SECRET` for about 10 minutes, so what was signed just before the rotation still passes. If the secret leaked, do not keep the old one at all.
 - Limit how often each store and each address may call your `/storefront` routes.
-- Ship `public/` next to `dist/`: the builder's script and stylesheet are there.
+- Ship `public/` and `sections/` next to `dist/`: the builder's script and stylesheet are in `public/`, and the sections' templates in `sections/`.
 - Run it with `NODE_ENV=production`: then only the production and testing dashboards may show the page in a frame.
 - The page's address carries a session token for 60 seconds: keep query strings out of your proxy's access logs.

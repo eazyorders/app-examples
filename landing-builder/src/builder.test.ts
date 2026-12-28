@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import { SECTIONS } from "./sections.js";
 
 // A call the page made to its server, answered when the test says.
 type Call = { path: string; body?: string; answer: (body: unknown) => void };
 
 // Runs the page's script (public/builder.js) with a stand-in page: every
 // element takes what it is given, keeps its listeners in on, and each call
-// to the server waits in calls until the test answers it. run evaluates
-// code in the script's scope.
+// to the server waits in calls until the test answers it. The page's data
+// block holds the catalog, as the server writes it. run evaluates code in
+// the script's scope.
 function loadBuilder() {
   const element = (): Record<string, unknown> => ({
     on: {},
@@ -23,6 +25,7 @@ function loadBuilder() {
     style: {},
   });
   const elements = new Map<string, Record<string, unknown>>();
+  elements.set("sections", { ...element(), textContent: JSON.stringify(SECTIONS) });
   const calls: Call[] = [];
   const context = vm.createContext({
     document: {
@@ -57,12 +60,29 @@ const kindOf = (builder: ReturnType<typeof loadBuilder>, section: object) => {
   return builder.run(`rowOf(${JSON.stringify(section)}).kind`);
 };
 
-test("a centered title is a title row; a centered heading of questions or reviews is kept", () => {
+// A section the app made, as the API answers it, with the merchant's
+// values from the dashboard.
+const faqSection = (section_data: object) => ({
+  id: "s-1",
+  type: "custom-landing-section",
+  data: { section_customization: { template: SECTIONS.faq.template, section_data, section_schema: SECTIONS.faq.section_schema } },
+});
+
+test("a section the app made is a section row, with the dashboard's values; any other is kept", () => {
   const builder = loadBuilder();
-  assert.equal(kindOf(builder, { type: "simple", title: "Soft cotton", description: "", title_align: "center" }), "title");
-  assert.equal(kindOf(builder, { type: "faq", title: "Questions", title_align: "center", faqs: [{ q: "Returns?", a: "14 days." }] }), "kept");
-  assert.equal(kindOf(builder, { type: "faq", title: "Questions", faqs: [{ q: "Returns?", a: "14 days." }] }), "faq");
-  assert.equal(kindOf(builder, { type: "social_reviews", title: "Reviews", title_align: "center", social_reviews: [{ author_name: "Mona", review: "Great." }] }), "kept");
+  const row = builder.run(`rowOf(${JSON.stringify(faqSection({ title: "Questions?", faqs: [{ q: "Returns?", a: "14 days." }] }))})`);
+  assert.equal(row.kind, "section");
+  assert.equal(row.key, "faq");
+  // The values the dashboard saved, and a setting it has none for at its default.
+  assert.deepEqual(JSON.parse(JSON.stringify(row.values)), { ...SECTIONS.faq.section_data, title: "Questions?", faqs: [{ q: "Returns?", a: "14 days." }] });
+  // A list's item gets a field it has none for at its default, and a list that is not one is empty.
+  const filled = builder.run(`rowOf(${JSON.stringify(faqSection({ faqs: [{ q: "Returns?" }] }))}).values.faqs`);
+  assert.deepEqual(JSON.parse(JSON.stringify(filled)), [{ q: "Returns?", a: "" }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(builder.run(`rowOf(${JSON.stringify(faqSection({ faqs: "none" }))}).values.faqs`))), []);
+
+  const other = { type: "custom-landing-section", data: { section_customization: { template: "<p>{{ section_data.text }}</p>", section_data: {} } } };
+  assert.equal(kindOf(builder, other), "kept");
+  assert.equal(kindOf(builder, { type: "faq", title: "Questions", faqs: [] }), "kept");
 });
 
 test("an image link is one the API accepts, or the section is kept", () => {
@@ -77,14 +97,14 @@ test("an image link is one the API accepts, or the section is kept", () => {
 
 test("Save stays off while another product loads", async () => {
   const builder = loadBuilder();
-  const landing = { features: [{ id: "s-1", type: "simple", title: "Soft cotton", description: "" }], product_bytes: 1000, shows: "under" };
+  const landing = { features: [faqSection(SECTIONS.faq.section_data)], product_bytes: 1000, shows: "under" };
   const save = builder.elements.get("save")!;
 
   builder.run(`openProduct("a")`);
   await settle();
   builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer(landing);
   await settle();
-  builder.run(`state.rows[0].text = "Softer cotton"; edited(state.rows[0]);`);
+  builder.run(`state.rows[0].values.title = "More questions"; edited(state.rows[0]);`);
   assert.equal(save.disabled, false);
 
   builder.run(`openProduct("b")`); // the merchant picks another product, and edits on
@@ -100,7 +120,7 @@ test("the too-large message counts what still stops the save", async () => {
   await settle();
 
   // A landing that grew past 50 KB, its body past 50 KB too, but by less.
-  builder.run(`add("description"); state.rows[0].text = "x".repeat(52 * 1024); edited(state.rows[0]);`);
+  builder.run(`add("faq"); state.rows[0].values.title = "x".repeat(52 * 1024); edited(state.rows[0]);`);
   const landing = builder.run(`landingBytes(state.rows.map(toSection))`);
   const body = builder.run(`bodyBytes(state.rows.map(toSection))`);
   assert.ok(body > 50 * 1024 && landing > body);
@@ -148,7 +168,7 @@ test("a product shown nowhere warns, and the place picked is saved", async () =>
 
 test("an untouched place is not sent, and follows where the store shows the landing", async () => {
   const builder = await openWith("under");
-  builder.run(`state.rows.push({ kind: "description", source: null, dirty: true, text: "Soft cotton" }); edited(state.rows[0]);`);
+  builder.run(`add("faq")`);
   fire(builder.elements.get("save")!, "click");
   await settle();
   assert.equal("shows" in JSON.parse(saved(builder).body!), false);
@@ -178,4 +198,59 @@ test("the place is off while a product loads", async () => {
   const builder = await openWith("under");
   builder.run(`openProduct("b")`);
   assert.equal(builder.elements.get("place")!.disabled, true);
+});
+
+test("an added section sends its key and values, never a template", async () => {
+  const builder = await openWith("under");
+  builder.run(`add("hero"); state.rows[0].values.title = "Soft cotton"; edited(state.rows[0]);`);
+  fire(builder.elements.get("save")!, "click");
+  await settle();
+  const [sent] = JSON.parse(saved(builder).body!).features;
+  assert.deepEqual(sent, { section: "hero", section_data: { ...SECTIONS.hero.section_data, title: "Soft cotton" } });
+});
+
+test("a value the server would refuse stops the save, and says why", async () => {
+  const builder = await openWith("under");
+  builder.run(`add("hero"); state.rows[0].values.bg_color = "red"; edited(state.rows[0]);`);
+  fire(builder.elements.get("save")!, "click");
+  await settle();
+  assert.equal(builder.calls.some((call) => call.body !== undefined), false);
+  assert.equal(builder.elements.get("status")!.textContent, 'Section 1: "Background" must be a color such as #1A1814.');
+});
+
+test("a list item added and removed is saved with the section's values", async () => {
+  const builder = await openWith("under");
+  builder.run(`add("faq");`);
+  // Keeps the buttons the page makes, by their label, to click them.
+  builder.run(`
+    var made = [];
+    const makeButton = button;
+    button = (label, onClick, attributes = {}) => {
+      made.push({ name: label || attributes.accessibilityLabel, onClick });
+      return makeButton(label, onClick, attributes);
+    };
+  `);
+  const click = (name: string) => builder.run(`made = []; rowFields(state.rows[0], 0); made.find((b) => b.name === ${JSON.stringify(name)}).onClick();`);
+  click("Add an item");
+  builder.run(`state.rows[0].values.faqs[3].q = "Colors?"; state.rows[0].values.faqs[3].a = "Black and white.";`);
+  click("Remove item 1");
+  fire(builder.elements.get("save")!, "click");
+  await settle();
+  const [sent] = JSON.parse(saved(builder).body!).features;
+  assert.deepEqual(sent.section_data.faqs, [...(SECTIONS.faq.section_data.faqs as object[]).slice(1), { q: "Colors?", a: "Black and white." }]);
+});
+
+test("colors the dashboard saved, in capitals or with alpha, are read back and saved again", async () => {
+  const builder = loadBuilder();
+  const values = { ...SECTIONS.faq.section_data, bg_color: "#F7F5F2CC", text_color: "#1A1814" };
+  builder.run(`openProduct("a")`);
+  await settle();
+  builder.calls.find((call) => call.path === "/api/products/a/landing")!.answer({ features: [faqSection(values)], product_bytes: 1000, shows: "under" });
+  await settle();
+  builder.run(`state.rows[0].values.title = "More questions"; edited(state.rows[0]);`);
+  fire(builder.elements.get("save")!, "click");
+  await settle();
+  const [sent] = JSON.parse(saved(builder).body!).features;
+  assert.deepEqual(sent, { section: "faq", section_data: { ...values, title: "More questions" } });
+  assert.equal(builder.elements.get("status")!.textContent, "");
 });
