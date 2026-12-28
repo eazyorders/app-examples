@@ -56,6 +56,7 @@ test("every template parses, and prints the product and the values escaped", asy
   const product = { id: "p-1", name: "<script>alert(1)</script>", price: 1200, sale_price: 899, thumb: "https://cdn.example.com/a.jpg" };
   for (const [key, { template, section_data }] of Object.entries(SECTIONS)) {
     assert.equal(sectionKeyOf(template), key);
+    assert.ok(!/^\s|\n\s/.test(template), `${key}: no line starts with a space, and none is blank`);
     assert.ok(!/\|\s*raw\b/.test(template), key);
     const html = await liquid.parseAndRender(template, { section_data, product, currency: "EGP", theme_data: {} });
     assert.ok(!html.includes("<script>"), key);

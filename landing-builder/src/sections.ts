@@ -49,8 +49,20 @@ function section(key: string, name: string, section_schema: Setting[], lists: Re
   for (const setting of section_schema) {
     section_data[setting.name] = setting.type === "object_array" ? (lists[setting.name] ?? []) : (setting.default ?? "");
   }
-  const template = readFileSync(new URL(`../sections/${key}.liquid`, import.meta.url), "utf8");
+  const template = compact(readFileSync(new URL(`../sections/${key}.liquid`, import.meta.url), "utf8"));
   return { name, template, section_schema, section_data };
+}
+
+// A template as the app saves it: the file without the spaces that start
+// its lines, nor its blank lines, so every section saved is smaller. The
+// files stay indented to read. The templates have no <pre>, <textarea> or
+// {% raw %}, where those spaces would show.
+function compact(template: string): string {
+  return template
+    .split("\n")
+    .map((line) => line.trimStart())
+    .filter((line) => line !== "")
+    .join("\n");
 }
 
 const ICONS = ["star", "truck", "shield", "refresh", "leaf", "heart", "gift"].map((value) => ({ label: value, value }));

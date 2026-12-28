@@ -69,7 +69,7 @@ npm run build      # dist/, started with npm start
 | File | What it does |
 |---|---|
 | `sections/*.liquid` | Added. The sections' templates: hero, features, image and text, testimonials, questions, call to action. |
-| `src/sections.ts` | Added. The catalog: each section's name, template, settings (`section_schema`) and a new section's values (`section_data`). |
+| `src/sections.ts` | Added. The catalog: each section's name, template (read from `sections/`, without the spaces that start its lines, nor its blank lines), settings (`section_schema`) and a new section's values (`section_data`). |
 | `src/landing.ts` | Added. The check of what the page sends (the sections, their values, and where the landing shows), the sections built from the catalog, and the size as the API counts it. |
 | `src/landing-api.ts` | Added. The JSON routes the page calls (search products, read and save a landing and where it shows), and the Admin API's refusals as the page shows them. |
 | `src/settings-page.ts` | Changed. The starter's embedded page, now the builder, with the catalog in a data block; it mounts the routes of `landing-api.ts`. |
